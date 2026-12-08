@@ -30,6 +30,8 @@ export class CreateCowDto {
   @ApiPropertyOptional({ example: 'Buenos Aires, Argentina' })
   @IsOptional()
   @IsString({ message: 'Location must be a string' })
-  @MaxLength(255, { message: 'Location cannot exceed 255 characters' })
+  @MaxLength(200, {
+    message: 'La ubicación no puede superar los 200 caracteres',
+  })
   location?: string;
 }

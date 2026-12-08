@@ -1,4 +1,10 @@
-﻿import { IsString, IsOptional, IsNotEmpty, IsUUID } from 'class-validator';
+﻿import {
+  IsString,
+  IsOptional,
+  IsNotEmpty,
+  IsUUID,
+  MaxLength,
+} from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class TransferCowOwnershipDto {
@@ -10,5 +16,6 @@ export class TransferCowOwnershipDto {
   @ApiPropertyOptional({ example: 'Sold or transferred ownership' })
   @IsOptional()
   @IsString({ message: 'Reason must be a string' })
+  @MaxLength(300, { message: 'El motivo no puede superar los 300 caracteres' })
   reason?: string;
 }

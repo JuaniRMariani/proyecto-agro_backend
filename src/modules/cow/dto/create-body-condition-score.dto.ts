@@ -4,6 +4,7 @@
   IsString,
   IsDateString,
   IsIn,
+  MaxLength,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { BCS_SCORE_VALUES } from '../bcs-score.constants';
@@ -24,5 +25,8 @@ export class CreateBodyConditionScoreDto {
   @ApiPropertyOptional({ example: 'Observation notes' })
   @IsOptional()
   @IsString({ message: 'Observation must be a string' })
+  @MaxLength(1000, {
+    message: 'La observación no puede superar los 1000 caracteres',
+  })
   observation?: string;
 }

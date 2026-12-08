@@ -1,6 +1,8 @@
 ﻿import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   IsArray,
+  MaxLength,
   IsBoolean,
   IsNotEmpty,
   IsNumber,
@@ -16,15 +18,19 @@ import { BCS_SCORE_VALUES } from '../bcs-score.constants';
 import type { BcsScore } from '../bcs-score.constants';
 import { ScoreSource } from '../score-source.enum';
 
+export const SYNC_MAX_ITEMS = 500;
+
 export class SyncCowDto {
   @ApiPropertyOptional({ example: '530' })
   @IsString({ message: 'Tag number must be a string' })
   @IsNotEmpty({ message: 'Tag number is required' })
+  @MaxLength(50, { message: 'La caravana no puede superar los 50 caracteres' })
   tagNumber: string;
 
   @ApiPropertyOptional({ example: 'Holstein' })
   @IsOptional()
   @IsString({ message: 'Breed must be a string' })
+  @MaxLength(100, { message: 'La raza no puede superar los 100 caracteres' })
   breed?: string;
 
   @ApiPropertyOptional({ example: 900 })
@@ -55,6 +61,9 @@ export class SyncCowDto {
   @ApiPropertyOptional({ example: 'Buenos Aires, Argentina' })
   @IsOptional()
   @IsString({ message: 'Location must be a string' })
+  @MaxLength(200, {
+    message: 'La ubicación no puede superar los 200 caracteres',
+  })
   location?: string;
 }
 
@@ -72,6 +81,7 @@ export class SyncBodyConditionScoreDto {
   @ApiPropertyOptional({ example: '530' })
   @IsString({ message: 'Cow tag number must be a string' })
   @IsNotEmpty({ message: 'Cow tag number is required' })
+  @MaxLength(50, { message: 'La caravana no puede superar los 50 caracteres' })
   cowTagNumber: string;
 
   @ApiPropertyOptional({ enum: BCS_SCORE_VALUES, example: '3.0-3.7' })
@@ -94,6 +104,7 @@ export class SyncBodyConditionScoreDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @MaxLength(300, { message: 'El motivo no puede superar los 300 caracteres' })
   overrideReason?: string | null;
 
   @ApiPropertyOptional({ example: 1769017035502 })
@@ -114,6 +125,9 @@ export class SyncBodyConditionScoreDto {
   @ApiPropertyOptional({ example: 'Observation' })
   @IsOptional()
   @IsString({ message: 'Observation must be a string' })
+  @MaxLength(1000, {
+    message: 'La observación no puede superar los 1000 caracteres',
+  })
   observation?: string;
 
   @ApiPropertyOptional({ example: 1769017035502 })
@@ -142,6 +156,7 @@ export class SyncBodyConditionScoreDto {
   })
   @IsOptional()
   @IsString({ message: 'ImageUrl must be a string' })
+  @MaxLength(500, { message: 'La URL de imagen es demasiado larga' })
   imageUrl?: string | null;
 
   @ApiPropertyOptional({
@@ -150,6 +165,7 @@ export class SyncBodyConditionScoreDto {
   })
   @IsOptional()
   @IsString({ message: 'ImagePublicId must be a string' })
+  @MaxLength(255, { message: 'El identificador de imagen es demasiado largo' })
   imagePublicId?: string | null;
 }
 
@@ -157,6 +173,9 @@ export class SynchronizeDto {
   @ApiPropertyOptional({ type: SyncCowDto, isArray: true })
   @IsOptional()
   @IsArray({ message: 'Cows must be an array' })
+  @ArrayMaxSize(SYNC_MAX_ITEMS, {
+    message: `No se pueden sincronizar más de ${SYNC_MAX_ITEMS} vacas por lote`,
+  })
   @ValidateNested({ each: true })
   @Type(() => SyncCowDto)
   cows?: SyncCowDto[];
@@ -164,6 +183,9 @@ export class SynchronizeDto {
   @ApiPropertyOptional({ type: SyncBodyConditionScoreDto, isArray: true })
   @IsOptional()
   @IsArray({ message: 'Scores must be an array' })
+  @ArrayMaxSize(SYNC_MAX_ITEMS, {
+    message: `No se pueden sincronizar más de ${SYNC_MAX_ITEMS} análisis por lote`,
+  })
   @ValidateNested({ each: true })
   @Type(() => SyncBodyConditionScoreDto)
   scores?: SyncBodyConditionScoreDto[];
