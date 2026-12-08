@@ -11,7 +11,7 @@ export class AppController {
   @ApiOkResponse({
     schema: {
       example: {
-        name: 'Proyecto Agro API',
+        name: 'Ojo de Campo API',
         status: 'ok',
         message: 'Welcome. Use /api for all endpoints.',
         timestamp: '2026-01-22T00:00:00.000Z',

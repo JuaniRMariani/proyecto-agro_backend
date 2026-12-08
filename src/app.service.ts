@@ -11,7 +11,7 @@ export class AppService {
     docs: string;
   } {
     return {
-      name: 'Proyecto Agro API',
+      name: 'Ojo de Campo API',
       status: 'ok',
       message: 'Welcome. Use /api for all endpoints.',
       timestamp: new Date().toISOString(),

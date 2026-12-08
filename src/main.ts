@@ -65,7 +65,7 @@ async function bootstrap() {
 
 function setupSwagger(app: NestExpressApplication): void {
   const config = new DocumentBuilder()
-    .setTitle('Proyecto Agro API')
+    .setTitle('Ojo de Campo API')
     .setDescription(
       'API endpoints for user auth, cow management, and synchronization.',
     )
@@ -74,7 +74,7 @@ function setupSwagger(app: NestExpressApplication): void {
     .build();
   const document = SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('api/docs', app, document, {
-    customSiteTitle: 'Proyecto Agro API Docs',
+    customSiteTitle: 'Ojo de Campo API Docs',
     customfavIcon: 'https://unpkg.com/swagger-ui-dist/favicon-16x16.png',
     customJs: [
       'https://unpkg.com/swagger-ui-dist/swagger-ui-bundle.js',

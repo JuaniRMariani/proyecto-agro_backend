@@ -17,7 +17,7 @@ describe('AppController', () => {
   describe('root', () => {
     it('should return API info', () => {
       expect(appController.getHello()).toMatchObject({
-        name: 'Proyecto Agro API',
+        name: 'Ojo de Campo API',
         status: 'ok',
         basePath: '/api',
         docs: '/api/docs',
