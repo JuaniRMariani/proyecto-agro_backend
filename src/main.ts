@@ -6,6 +6,12 @@ import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import helmet from 'helmet';
+import {
+  buildCorsOptions,
+  isSwaggerEnabled,
+  parseCorsOrigins,
+} from './common/http/security.config';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -19,12 +25,19 @@ async function bootstrap() {
   }
   app.set('trust proxy', trustProxyHops);
   app.setGlobalPrefix('api');
-  app.enableCors({
-    origin: true,
-    credentials: true,
-    allowedHeaders: ['Content-Type', 'Authorization'],
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  const swaggerEnabled = isSwaggerEnabled({
+    NODE_ENV: configService.get<string>('NODE_ENV'),
+    SWAGGER_ENABLED: configService.get<string>('SWAGGER_ENABLED'),
   });
+  // Swagger UI loads its assets from unpkg, which the default CSP would block.
+  app.use(
+    helmet({ contentSecurityPolicy: swaggerEnabled ? false : undefined }),
+  );
+  app.enableCors(
+    buildCorsOptions(
+      parseCorsOrigins(configService.get<string>('CORS_ORIGINS')),
+    ),
+  );
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -40,6 +53,13 @@ async function bootstrap() {
   );
   app.useGlobalInterceptors(new TransformInterceptor(new Reflector()));
   app.useGlobalFilters(new HttpExceptionFilter());
+  if (swaggerEnabled) {
+    setupSwagger(app);
+  }
+  await app.listen(process.env.PORT ?? 3000);
+}
+
+function setupSwagger(app: NestExpressApplication): void {
   const config = new DocumentBuilder()
     .setTitle('Proyecto Agro API')
     .setDescription(
@@ -61,6 +81,6 @@ async function bootstrap() {
       persistAuthorization: true,
     },
   });
-  await app.listen(process.env.PORT ?? 3000);
 }
+
 void bootstrap();
