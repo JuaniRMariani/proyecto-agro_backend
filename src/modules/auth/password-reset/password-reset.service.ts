@@ -101,7 +101,7 @@ export class PasswordResetService {
       now,
     });
     if (result.kind === 'invalid') {
-      throw new BadRequestException('Solicitud o cÃ³digo invÃ¡lido');
+      throw new BadRequestException('Solicitud o código inválido');
     }
     return new PasswordResetVerifyResponseDto(resetToken);
   }
@@ -109,7 +109,7 @@ export class PasswordResetService {
   async confirmReset(dto: ConfirmPasswordResetDto): Promise<void> {
     assertBcryptPasswordLength(dto.password);
     if (dto.password !== dto.passwordConfirmation) {
-      throw new BadRequestException('Las contraseÃ±as no coinciden');
+      throw new BadRequestException('Las contraseñas no coinciden');
     }
     const consumed = await this.repository.consumeAndChangePassword({
       challengeId: dto.requestId,
@@ -122,7 +122,7 @@ export class PasswordResetService {
       now: new Date(),
     });
     if (!consumed) {
-      throw new BadRequestException('Solicitud de cambio invÃ¡lida o expirada');
+      throw new BadRequestException('Solicitud de cambio inválida o expirada');
     }
   }
 

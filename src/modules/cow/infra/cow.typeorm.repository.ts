@@ -261,12 +261,12 @@ export class CowTypeOrmRepository implements ICowRepository {
       !bcsData.modelScore
     ) {
       throw new BadRequestException(
-        'ModelScore es obligatorio para sincronizar una correcciÃ³n',
+        'ModelScore es obligatorio para sincronizar una corrección',
       );
     }
     if (bcsData.scoreSource === ScoreSource.PROFESSIONAL_RECOMMENDATION) {
       throw new BadRequestException(
-        'Las sugerencias profesionales sÃ³lo pueden aplicarse desde su devoluciÃ³n',
+        'Las sugerencias profesionales sólo pueden aplicarse desde su devolución',
       );
     }
 
@@ -306,7 +306,7 @@ export class CowTypeOrmRepository implements ICowRepository {
       const reason = data.overrideReason?.trim();
       if (!data.score || !reason) {
         throw new BadRequestException(
-          'Score y motivo son obligatorios para una correcciÃ³n',
+          'Score y motivo son obligatorios para una corrección',
         );
       }
       applyProducerOverride(bcs, {
@@ -324,7 +324,7 @@ export class CowTypeOrmRepository implements ICowRepository {
       bcs.appliedReviewId === data.appliedReviewId;
     if (!isUnchangedServerRecommendation) {
       throw new BadRequestException(
-        'Las sugerencias profesionales sÃ³lo pueden aplicarse desde su devoluciÃ³n',
+        'Las sugerencias profesionales sólo pueden aplicarse desde su devolución',
       );
     }
   }

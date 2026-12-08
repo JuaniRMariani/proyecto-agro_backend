@@ -95,7 +95,7 @@ export class UserService {
     } catch (error) {
       if (hasDatabaseErrorCode(error, '23503')) {
         throw new ConflictException(
-          'Las cuentas con historial o vÃ­nculos deben conservarse',
+          'Las cuentas con historial o vínculos deben conservarse',
         );
       }
       throw new InternalServerErrorException(

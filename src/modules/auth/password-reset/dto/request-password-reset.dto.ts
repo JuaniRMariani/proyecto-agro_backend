@@ -6,7 +6,7 @@ import { normalizeEmailTransform } from '../../../../common/transforms/normalize
 export class RequestPasswordResetDto {
   @ApiProperty({ example: 'user@example.com' })
   @Transform(normalizeEmailTransform)
-  @IsEmail({}, { message: 'El correo electrÃ³nico no es vÃ¡lido' })
-  @IsNotEmpty({ message: 'El correo electrÃ³nico es obligatorio' })
+  @IsEmail({}, { message: 'El correo electrónico no es válido' })
+  @IsNotEmpty({ message: 'El correo electrónico es obligatorio' })
   email: string;
 }
