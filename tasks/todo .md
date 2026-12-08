@@ -71,3 +71,22 @@ La implementación conserva el score original del modelo aun cuando el productor
 El flujo legacy inseguro fue reemplazado por `request → verify → confirm`. Los secretos no se almacenan en claro, el cooldown se serializa por correo en PostgreSQL y cada verificación/confirmación se consume una sola vez. El cambio de clave invalida las sesiones JWT emitidas anteriormente. El throttling HTTP queda seguro por defecto con `TRUST_PROXY_HOPS=0`; cada despliegue detrás de proxy debe configurar el número exacto de saltos. Para múltiples réplicas se documentó almacenamiento distribuido de throttling y outbox de correo como evolución operativa.
 
 Verificación final: ESLint sin hallazgos, TypeScript OK, build OK y Jest con 21 suites/119 tests aprobados. `git diff --check` no reportó errores.
+
+---
+
+## Bloqueantes de lanzamiento (seguridad) — `fix/launch-security`
+
+- [x] CORS con allowlist (`CORS_ORIGINS`), helmet y Swagger sólo fuera de producción o con `SWAGGER_ENABLED=true`.
+- [x] Registro siempre como productor; verificación profesional manual (`POST /user/me/professional-verification` + `pnpm run professional:approve`).
+- [x] El rol del JWT se lee de la base: una aprobación aplica sin re-login.
+- [x] Firma de Cloudinary por usuario (`users/<id>/analysis`), `overwrite=false`, formatos permitidos; sync ignora imágenes ajenas.
+- [x] `PASSWORD_RESET_SECRET` obligatorio; logout incrementa `tokenVersion`.
+- [x] Límites de tamaño en DTOs de sync y storage de throttling configurable.
+- [x] `DELETE /user/me` transaccional; se elimina `DELETE /user/:id`.
+- [x] TLS de Postgres verificado (antes `rejectUnauthorized: false`).
+- [x] Login inválido responde 401; errores inesperados con sobre estándar y log.
+- [x] Mojibake corregido.
+
+### Revisión
+
+Lint, typecheck, build y Jest en verde. No se ejecutaron migraciones contra bases reales. Pendiente: rotar `JWT_SECRET` en producción, correr migraciones `1787080004000` y `1787080005000`, storage distribuido (Upstash) para throttling y actualizar Android/web al nuevo contrato de subida.
