@@ -26,7 +26,7 @@ export class SignatureResponseDto {
   cloudName: string;
 
   @ApiProperty({
-    example: 'analysis',
+    example: 'users/3b6efa53-e23f-4bda-adf5-29ae714acac4/analysis',
     description: 'Cloudinary folder where images will be stored',
   })
   folder: string;
@@ -42,4 +42,35 @@ export class SignatureResponseDto {
     description: 'URL to upload the image to',
   })
   uploadUrl: string;
+
+  @ApiProperty({
+    example: false,
+    description: 'Signed: existing images are never overwritten',
+  })
+  overwrite: boolean;
+
+  @ApiProperty({
+    example: 'jpg,jpeg,png,webp',
+    description: 'Signed: formats Cloudinary will accept',
+  })
+  allowedFormats: string;
+
+  @ApiProperty({
+    example: 10485760,
+    description: 'Maximum image size the client must enforce before upload',
+  })
+  maxFileSizeBytes: number;
+
+  @ApiProperty({
+    example: {
+      allowed_formats: 'jpg,jpeg,png,webp',
+      folder: 'users/3b6efa53-e23f-4bda-adf5-29ae714acac4/analysis',
+      overwrite: 'false',
+      public_id: 'analysis_73583dc2-e179-4931-b495-1f85c1382152',
+      timestamp: '1730000000',
+    },
+    description:
+      'Exact multipart fields to send to uploadUrl together with file, api_key and signature',
+  })
+  uploadParams: Record<string, string>;
 }

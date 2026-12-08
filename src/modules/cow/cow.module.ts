@@ -6,10 +6,12 @@ import { CowOwnershipHistory } from './cow-ownership-history.entity';
 import { CowController } from './cow.controller';
 import { CowService } from './cow.service';
 import { CowTypeOrmRepository } from './infra/cow.typeorm.repository';
+import { ImageModule } from '../image/image.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([Cow, BodyConditionScore, CowOwnershipHistory]),
+    ImageModule,
   ],
   controllers: [CowController],
   providers: [

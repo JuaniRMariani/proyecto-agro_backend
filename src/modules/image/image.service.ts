@@ -1,7 +1,8 @@
 import {
+  BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
-  ForbiddenException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -9,29 +10,30 @@ import { Repository } from 'typeorm';
 import { v2 as cloudinary } from 'cloudinary';
 import { BodyConditionScore } from '../cow/body-condition-score.entity';
 import { SignatureResponseDto } from './dto/signature-response.dto';
+import {
+  CLOUDINARY_ALLOWED_FORMATS,
+  CLOUDINARY_MAX_FILE_SIZE_BYTES,
+  CloudinaryCredentials,
+  readCloudinaryCredentials,
+  userImageFolder,
+} from './cloudinary.config';
 
 @Injectable()
 export class ImageService {
-  private readonly cloudName: string;
-  private readonly apiKey: string;
-  private readonly apiSecret: string;
-  private readonly folder: string = 'analysis';
+  private readonly logger = new Logger(ImageService.name);
+  private readonly credentials: CloudinaryCredentials;
 
   constructor(
-    private readonly configService: ConfigService,
+    configService: ConfigService,
     @InjectRepository(BodyConditionScore)
     private readonly bcsRepository: Repository<BodyConditionScore>,
   ) {
-    this.cloudName =
-      this.configService.get<string>('CLOUDINARY_CLOUD_NAME') || '';
-    this.apiKey = this.configService.get<string>('CLOUDINARY_API_KEY') || '';
-    this.apiSecret =
-      this.configService.get<string>('CLOUDINARY_API_SECRET') || '';
-
+    this.credentials = readCloudinaryCredentials(configService);
     cloudinary.config({
-      cloud_name: this.cloudName,
-      api_key: this.apiKey,
-      api_secret: this.apiSecret,
+      cloud_name: this.credentials.cloudName,
+      api_key: this.credentials.apiKey,
+      api_secret: this.credentials.apiSecret,
+      secure: true,
     });
   }
 
@@ -40,55 +42,83 @@ export class ImageService {
     scoreId?: string,
     clientId?: string,
   ): Promise<SignatureResponseDto> {
-    // If scoreId provided, validate it exists and belongs to user
+    if (!scoreId && !clientId) {
+      throw new BadRequestException('Indicá scoreId o clientId');
+    }
     if (scoreId) {
       const bcs = await this.bcsRepository.findOne({
         where: { id: scoreId },
         relations: ['cow'],
       });
-
-      if (!bcs) {
-        throw new NotFoundException('Body condition score not found');
+      // Foreign records are reported as missing to avoid enumeration.
+      if (!bcs || bcs.cow.userId !== userId) {
+        throw new NotFoundException('Análisis no encontrado');
       }
-
-      if (bcs.cow.userId !== userId) {
-        throw new ForbiddenException(
-          'You do not have permission to upload images for this score',
-        );
-      }
-    }
-
-    // If clientId provided (offline-first), validate format but don't require DB record
-    if (!scoreId && !clientId) {
-      throw new NotFoundException(
-        'Either scoreId or clientId must be provided',
-      );
     }
 
     const timestamp = Math.round(Date.now() / 1000);
-    const identifier = scoreId || clientId!;
-    const publicId = `analysis_${identifier}`;
-
-    // Generate signature using Cloudinary SDK
-    const paramsToSign = {
-      timestamp,
-      folder: this.folder,
+    const folder = userImageFolder(userId);
+    const publicId = `analysis_${scoreId ?? clientId}`;
+    // Every signed parameter must be sent verbatim in the upload request.
+    const uploadParams = {
+      allowed_formats: CLOUDINARY_ALLOWED_FORMATS.join(','),
+      folder,
+      overwrite: 'false',
       public_id: publicId,
+      timestamp: String(timestamp),
     };
-
     const signature = cloudinary.utils.api_sign_request(
-      paramsToSign,
-      this.apiSecret,
+      uploadParams,
+      this.credentials.apiSecret,
     );
 
     return {
       signature,
       timestamp,
-      apiKey: this.apiKey,
-      cloudName: this.cloudName,
-      folder: this.folder,
+      apiKey: this.credentials.apiKey,
+      cloudName: this.credentials.cloudName,
+      folder,
       publicId,
-      uploadUrl: `https://api.cloudinary.com/v1_1/${this.cloudName}/image/upload`,
+      uploadUrl: `https://api.cloudinary.com/v1_1/${this.credentials.cloudName}/image/upload`,
+      overwrite: false,
+      allowedFormats: uploadParams.allowed_formats,
+      maxFileSizeBytes: CLOUDINARY_MAX_FILE_SIZE_BYTES,
+      uploadParams,
     };
+  }
+
+  /**
+   * Best-effort removal of every image of a user. Failures are logged and
+   * never propagated: the account deletion must not depend on Cloudinary.
+   */
+  async deleteUserImages(userId: string, publicIds: string[]): Promise<void> {
+    const unique = [...new Set(publicIds.filter(Boolean))];
+    for (let i = 0; i < unique.length; i += 100) {
+      const batch = unique.slice(i, i + 100);
+      try {
+        await cloudinary.api.delete_resources(batch);
+      } catch (error) {
+        this.logger.warn(
+          `Could not delete ${batch.length} Cloudinary images of user ${userId}: ${this.describe(error)}`,
+        );
+      }
+    }
+    try {
+      await cloudinary.api.delete_resources_by_prefix(
+        `${userImageFolder(userId)}/`,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Could not delete Cloudinary folder of user ${userId}: ${this.describe(error)}`,
+      );
+    }
+  }
+
+  private describe(error: unknown): string {
+    if (error instanceof Error) return error.message;
+    if (typeof error === 'object' && error !== null && 'error' in error) {
+      return JSON.stringify((error as { error: unknown }).error);
+    }
+    return String(error);
   }
 }
