@@ -9,12 +9,15 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
 import {
   buildCorsOptions,
+  configureBodyParsers,
   isSwaggerEnabled,
   parseCorsOrigins,
 } from './common/http/security.config';
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bodyParser: false,
+  });
   const configService = app.get(ConfigService);
   const trustProxyHops = Number.parseInt(
     configService.get<string>('TRUST_PROXY_HOPS') ?? '0',
@@ -24,6 +27,7 @@ async function bootstrap() {
     throw new Error('TRUST_PROXY_HOPS must be a non-negative integer');
   }
   app.set('trust proxy', trustProxyHops);
+  configureBodyParsers(app);
   app.setGlobalPrefix('api');
   const swaggerEnabled = isSwaggerEnabled({
     NODE_ENV: configService.get<string>('NODE_ENV'),

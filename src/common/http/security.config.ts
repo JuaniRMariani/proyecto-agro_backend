@@ -1,4 +1,20 @@
 import type { CorsOptions } from '@nestjs/common/interfaces/external/cors-options.interface';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+
+/**
+ * A worst-case 500 cows + 500 scores sync (max-length fields, multi-byte
+ * UTF-8) is ~2.9 MB (see body-limit.spec.ts); 5 MB leaves ~1.7x headroom
+ * over the payload, versus Express' default of 100 KB.
+ */
+export const REQUEST_BODY_LIMIT = '5mb';
+
+export function configureBodyParsers(app: NestExpressApplication): void {
+  app.useBodyParser('json', { limit: REQUEST_BODY_LIMIT });
+  app.useBodyParser('urlencoded', {
+    limit: REQUEST_BODY_LIMIT,
+    extended: true,
+  });
+}
 
 export const DEFAULT_CORS_ORIGINS = ['http://localhost:3000'];
 
