@@ -1,4 +1,4 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import * as bcrypt from 'bcrypt';
@@ -87,11 +87,43 @@ describe('AuthService', () => {
     expect(result.user.role).toBe(AccountRole.PRODUCER);
   });
 
-  it('does not reveal whether email or password was invalid', async () => {
+  it('returns 401 for an unknown email and still runs bcrypt', async () => {
     userService.getUserByEmailWithPassword.mockResolvedValue(null);
+    comparePassword.mockResolvedValue(false);
+
     await expect(
       service.login({ email: 'missing@example.com', password: 'bad' }),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toThrow(
+      new UnauthorizedException('Email o contraseña incorrectos'),
+    );
+    expect(comparePassword).toHaveBeenLastCalledWith(
+      'bad',
+      expect.stringMatching(/^\$2b\$10\$/),
+    );
+  });
+
+  it('returns the same 401 for a wrong password', async () => {
+    userService.getUserByEmailWithPassword.mockResolvedValue(makeUser());
+    comparePassword.mockResolvedValue(false);
+
+    await expect(
+      service.login({ email: 't@example.com', password: 'bad' }),
+    ).rejects.toThrow(
+      new UnauthorizedException('Email o contraseña incorrectos'),
+    );
+    expect(comparePassword).toHaveBeenLastCalledWith('bad', 'hashed');
+  });
+
+  it('never passes an undefined hash to bcrypt', async () => {
+    userService.getUserByEmailWithPassword.mockResolvedValue(
+      Object.assign(makeUser(), { password: undefined }),
+    );
+    comparePassword.mockResolvedValue(true);
+
+    await expect(
+      service.login({ email: 't@example.com', password: 'x' }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(comparePassword.mock.calls.at(-1)?.[1]).toEqual(expect.any(String));
   });
 
   it('registers a user when passwords match', async () => {

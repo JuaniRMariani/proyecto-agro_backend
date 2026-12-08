@@ -3,6 +3,8 @@ import {
   Catch,
   ExceptionFilter,
   HttpException,
+  HttpStatus,
+  Logger,
 } from '@nestjs/common';
 import type { Response } from 'express';
 
@@ -34,14 +36,32 @@ function extractMessage(exceptionResponse: unknown): string {
   return 'Ocurrió un error inesperado';
 }
 
-@Catch(HttpException)
+/**
+ * Serializes every error with the API envelope. Unexpected (non-HTTP) errors
+ * are logged with their stack and answered with a generic 500 so internals
+ * such as SQL errors never reach the client.
+ */
+@Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
-  catch(exception: HttpException, host: ArgumentsHost): void {
+  private readonly logger = new Logger(HttpExceptionFilter.name);
+
+  catch(exception: unknown, host: ArgumentsHost): void {
     const response = host.switchToHttp().getResponse<Response>();
-    const status = exception.getStatus();
+    const isHttp = exception instanceof HttpException;
+    if (!isHttp) {
+      this.logger.error(
+        exception instanceof Error ? exception.message : String(exception),
+        exception instanceof Error ? exception.stack : undefined,
+      );
+    }
+    const status = isHttp
+      ? exception.getStatus()
+      : HttpStatus.INTERNAL_SERVER_ERROR;
     response.status(status).json({
       success: false,
-      message: extractMessage(exception.getResponse()),
+      message: isHttp
+        ? extractMessage(exception.getResponse())
+        : 'Ocurrió un error inesperado',
       statusCode: status,
       timestamp: new Date().toISOString(),
     });

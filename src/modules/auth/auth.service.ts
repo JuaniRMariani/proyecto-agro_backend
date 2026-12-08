@@ -2,7 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
-  NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
@@ -15,6 +15,10 @@ import { authMapperToResponseDto } from './auth.mapper';
 import { AuthResponseDto } from './dto/auth-response.dto';
 import { LoginUserDto } from './dto/login-user.dto';
 import { assertBcryptPasswordLength } from '../../common/validation/password-byte-length.validator';
+
+/** bcrypt hash (cost 10) of a random throwaway value; matches no password. */
+const DUMMY_PASSWORD_HASH =
+  '$2b$10$65kWR2LyLNrTKaq8hP.LWO1BrqFFXhaLkEY3pGtzi8KIFbPweNgD6';
 
 @Injectable()
 export class AuthService {
@@ -29,7 +33,7 @@ export class AuthService {
       userCredentials.password,
     );
     if (!user) {
-      throw new NotFoundException('Credenciales invalidas');
+      throw new UnauthorizedException('Email o contraseña incorrectos');
     }
     const accessToken = this.getAccessToken(user, user.tokenVersion);
     const mappedAuthResponse = authMapperToResponseDto(user, accessToken);
@@ -67,10 +71,12 @@ export class AuthService {
     password: string,
   ): Promise<User | null> {
     const user = await this.userService.getUserByEmailWithPassword(email);
-    if (user && (await bcrypt.compare(password, user.password))) {
-      return user;
-    }
-    return null;
+    // Always run one bcrypt comparison (against a dummy hash when the account
+    // or its hash is missing) so timing does not reveal whether it exists and
+    // bcrypt never receives an undefined hash.
+    const hash = user?.password || DUMMY_PASSWORD_HASH;
+    const matches = await bcrypt.compare(password, hash);
+    return user?.password && matches ? user : null;
   }
 
   private getAccessToken(user: UserResponseDto, tokenVersion: number): string {
