@@ -7,6 +7,7 @@
 import { join } from 'path';
 import { config } from 'dotenv';
 import { DataSource } from 'typeorm';
+import { buildDatabaseSslOptions } from '../database/ssl.config';
 import {
   applyProfessionalVerificationDecision,
   parseDecisionArgs,
@@ -23,7 +24,7 @@ async function main(): Promise<void> {
     type: 'postgres',
     url,
     entities: [join(__dirname, '..', '**', '*.entity.{ts,js}')],
-    ssl: { rejectUnauthorized: false },
+    ssl: buildDatabaseSslOptions(process.env),
   });
   await dataSource.initialize();
   try {

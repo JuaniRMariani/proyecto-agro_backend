@@ -11,6 +11,7 @@ import { ProfessionalAccessModule } from './modules/professional-access/professi
 import { ProfessionalReviewModule } from './modules/professional-reviews/professional-review.module';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
+import { buildDatabaseSslOptions } from './database/ssl.config';
 
 @Module({
   imports: [
@@ -19,18 +20,22 @@ import { APP_GUARD } from '@nestjs/core';
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (configService: ConfigService) => ({
-        type: 'postgres',
-        url: configService.get<string>('DATABASE_URL'),
-        autoLoadEntities: true,
-        synchronize: false,
-        ssl: true,
-        extra: {
-          ssl: {
-            rejectUnauthorized: false,
-          },
-        },
-      }),
+      useFactory: (configService: ConfigService) => {
+        const url = configService.get<string>('DATABASE_URL');
+        return {
+          type: 'postgres',
+          url,
+          autoLoadEntities: true,
+          synchronize: false,
+          ssl: buildDatabaseSslOptions({
+            DATABASE_URL: url,
+            DATABASE_CA: configService.get<string>('DATABASE_CA'),
+            DATABASE_SSL_INSECURE: configService.get<string>(
+              'DATABASE_SSL_INSECURE',
+            ),
+          }),
+        };
+      },
     }),
 
     UserModule,
