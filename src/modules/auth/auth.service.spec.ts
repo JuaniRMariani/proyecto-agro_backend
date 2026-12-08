@@ -118,6 +118,42 @@ describe('AuthService', () => {
     ]);
   });
 
+  it.each([AccountRole.VETERINARIAN, AccountRole.PROFESSIONAL])(
+    'rejects self-registration with the privileged role %s',
+    async (role) => {
+      await expect(
+        service.register({
+          fullName: 'Test',
+          email: 't@example.com',
+          password: 'pass12',
+          passwordConfirmation: 'pass12',
+          role,
+        }),
+      ).rejects.toThrow(
+        new BadRequestException(
+          'No podés registrarte con un rol profesional. Creá tu cuenta como productor y pedí la verificación profesional desde tu perfil.',
+        ),
+      );
+      expect(userService.createUser).not.toHaveBeenCalled();
+    },
+  );
+
+  it('accepts an explicit producer role on registration', async () => {
+    userService.createUser.mockResolvedValue(makeUserResponse());
+    userService.getUserTokenVersion.mockResolvedValue(0);
+    jwtService.sign.mockReturnValue('token');
+
+    await expect(
+      service.register({
+        fullName: 'Test',
+        email: 't@example.com',
+        password: 'pass12',
+        passwordConfirmation: 'pass12',
+        role: AccountRole.PRODUCER,
+      }),
+    ).resolves.toMatchObject({ user: { role: AccountRole.PRODUCER } });
+  });
+
   it('rejects mismatched registration passwords', async () => {
     await expect(
       service.register({

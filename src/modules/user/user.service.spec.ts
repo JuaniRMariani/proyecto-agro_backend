@@ -95,6 +95,23 @@ describe('UserService', () => {
     });
   });
 
+  it('always persists self-registered users as producers', async () => {
+    hashPassword.mockResolvedValue('hashed');
+    userRepository.create.mockResolvedValue(makeUser());
+
+    await service.createUser({
+      fullName: 'Vet',
+      email: 'vet@example.com',
+      password: 'plain',
+      passwordConfirmation: 'plain',
+      role: AccountRole.VETERINARIAN,
+    });
+
+    expect(userRepository.create.mock.calls[0][0]).toMatchObject({
+      role: AccountRole.PRODUCER,
+    });
+  });
+
   it('throws ConflictException on duplicate email', async () => {
     userRepository.create.mockRejectedValue({ code: '23505' });
     await expect(

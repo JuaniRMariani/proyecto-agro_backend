@@ -10,6 +10,7 @@ import { CreateUserDto } from '../user/dto/create-user.dto';
 import { UserResponseDto } from '../user/dto/user-response.dto';
 import { User } from '../user/user.entity';
 import { UserService } from '../user/user.service';
+import { AccountRole } from '../user/account-role.enum';
 import { authMapperToResponseDto } from './auth.mapper';
 import { AuthResponseDto } from './dto/auth-response.dto';
 import { LoginUserDto } from './dto/login-user.dto';
@@ -41,6 +42,11 @@ export class AuthService {
   }
 
   async register(userData: CreateUserDto): Promise<AuthResponseDto> {
+    if (userData.role !== undefined && userData.role !== AccountRole.PRODUCER) {
+      throw new BadRequestException(
+        'No podés registrarte con un rol profesional. Creá tu cuenta como productor y pedí la verificación profesional desde tu perfil.',
+      );
+    }
     assertBcryptPasswordLength(userData.password);
     if (userData.password !== userData.passwordConfirmation) {
       throw new BadRequestException('Las contrasenas no coinciden');

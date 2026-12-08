@@ -3,35 +3,75 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   NotFoundException,
   Param,
   ParseUUIDPipe,
+  Post,
   Put,
   Request,
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiTags,
+} from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import type { AuthenticatedRequest } from '../../common/auth/authenticated-request.interface';
 import { ResponseMessage } from '../../common/decorators/response-message.decorator';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UserResponseDto } from './dto/user-response.dto';
+import { UserProfileResponseDto } from './dto/user-profile-response.dto';
 import { UserService } from './user.service';
+import { ProfessionalVerificationService } from './professional-verification/professional-verification.service';
+import { RequestProfessionalVerificationDto } from './professional-verification/dto/request-professional-verification.dto';
+import { ProfessionalVerificationResponseDto } from './professional-verification/dto/professional-verification-response.dto';
 
 @Controller('user')
 @ApiTags('user')
 @ApiBearerAuth()
 @UseGuards(AuthGuard('jwt'))
 export class UserController {
-  constructor(private readonly userService: UserService) {}
+  constructor(
+    private readonly userService: UserService,
+    private readonly professionalVerificationService: ProfessionalVerificationService,
+  ) {}
 
   @ResponseMessage('Usuario obtenido exitosamente')
   @Get()
-  @ApiOkResponse({ type: UserResponseDto })
+  @ApiOkResponse({ type: UserProfileResponseDto })
   getProfile(
     @Request() request: AuthenticatedRequest,
-  ): Promise<UserResponseDto | null> {
-    return this.userService.getUserById(request.user.userId);
+  ): Promise<UserProfileResponseDto> {
+    return this.buildProfile(request.user.userId);
+  }
+
+  @ResponseMessage('Usuario obtenido exitosamente')
+  @Get('me')
+  @ApiOkResponse({ type: UserProfileResponseDto })
+  getMe(
+    @Request() request: AuthenticatedRequest,
+  ): Promise<UserProfileResponseDto> {
+    return this.buildProfile(request.user.userId);
+  }
+
+  @ResponseMessage('Solicitud de verificación profesional enviada')
+  @Post('me/professional-verification')
+  @Throttle({ default: { limit: 5, ttl: 60 * 60_000 } })
+  @HttpCode(HttpStatus.CREATED)
+  @ApiCreatedResponse({ type: ProfessionalVerificationResponseDto })
+  requestProfessionalVerification(
+    @Request() request: AuthenticatedRequest,
+    @Body() body: RequestProfessionalVerificationDto,
+  ): Promise<ProfessionalVerificationResponseDto> {
+    return this.professionalVerificationService.submit(
+      request.user.userId,
+      body,
+    );
   }
 
   @ResponseMessage('Usuario obtenido exitosamente')
@@ -66,6 +106,16 @@ export class UserController {
   ): Promise<void> {
     this.assertSelf(id, request.user.userId);
     return this.userService.deleteUser(request.user.userId);
+  }
+
+  private async buildProfile(userId: string): Promise<UserProfileResponseDto> {
+    const user = await this.userService.getUserById(userId);
+    if (!user) {
+      throw new NotFoundException('Usuario no encontrado');
+    }
+    const professionalVerification =
+      await this.professionalVerificationService.getStatus(user);
+    return new UserProfileResponseDto({ ...user, professionalVerification });
   }
 
   private assertSelf(requestedUserId: string, actorUserId: string): void {

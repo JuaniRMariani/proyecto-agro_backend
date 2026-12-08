@@ -33,9 +33,11 @@ export class CreateUserDto {
   fullName: string;
 
   @ApiPropertyOptional({
-    enum: AccountRole,
+    enum: [AccountRole.PRODUCER],
     default: AccountRole.PRODUCER,
     example: AccountRole.PRODUCER,
+    description:
+      'Solo se acepta producer. Los roles profesionales requieren verificación manual (POST /user/me/professional-verification).',
   })
   @IsOptional()
   @IsEnum(AccountRole, { message: 'El rol de cuenta no es válido' })

@@ -4,6 +4,7 @@ import type { AuthenticatedRequest } from '../../common/auth/authenticated-reque
 import { AccountRole } from './account-role.enum';
 import { UserController } from './user.controller';
 import { UserService } from './user.service';
+import { ProfessionalVerificationService } from './professional-verification/professional-verification.service';
 
 type UserControllerService = Pick<
   UserService,
@@ -13,6 +14,9 @@ type UserControllerService = Pick<
 describe('UserController', () => {
   let controller: UserController;
   let userService: jest.Mocked<UserControllerService>;
+  let verificationService: jest.Mocked<
+    Pick<ProfessionalVerificationService, 'getStatus' | 'submit'>
+  >;
 
   const request: AuthenticatedRequest = {
     user: {
@@ -29,10 +33,20 @@ describe('UserController', () => {
       updateUser: jest.fn(),
       deleteUser: jest.fn(),
     };
+    verificationService = {
+      getStatus: jest.fn().mockResolvedValue({ status: 'none' }),
+      submit: jest.fn(),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [UserController],
-      providers: [{ provide: UserService, useValue: userService }],
+      providers: [
+        { provide: UserService, useValue: userService },
+        {
+          provide: ProfessionalVerificationService,
+          useValue: verificationService,
+        },
+      ],
     }).compile();
 
     controller = module.get<UserController>(UserController);
@@ -47,8 +61,34 @@ describe('UserController', () => {
     };
     userService.getUserById.mockResolvedValue(profile);
 
-    await expect(controller.getProfile(request)).resolves.toEqual(profile);
+    await expect(controller.getProfile(request)).resolves.toEqual({
+      ...profile,
+      professionalVerification: { status: 'none' },
+    });
+    await expect(controller.getMe(request)).resolves.toEqual({
+      ...profile,
+      professionalVerification: { status: 'none' },
+    });
     expect(userService.getUserById).toHaveBeenCalledWith(request.user.userId);
+  });
+
+  it('submits professional verification for the authenticated user', async () => {
+    verificationService.submit.mockResolvedValue({
+      status: 'pending',
+      role: AccountRole.VETERINARIAN,
+    });
+    const body = {
+      role: AccountRole.VETERINARIAN as const,
+      licenseNumber: 'MP-1',
+    };
+
+    await expect(
+      controller.requestProfessionalVerification(request, body),
+    ).resolves.toEqual({ status: 'pending', role: AccountRole.VETERINARIAN });
+    expect(verificationService.submit).toHaveBeenCalledWith(
+      request.user.userId,
+      body,
+    );
   });
 
   it('keeps the legacy id route restricted to self', async () => {

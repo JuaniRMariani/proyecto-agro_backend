@@ -72,7 +72,9 @@ export class UserService {
       const newUser = await this.userRepository.create({
         email: createUserDto.email.trim().toLowerCase(),
         fullName: createUserDto.fullName.trim(),
-        role: createUserDto.role ?? AccountRole.PRODUCER,
+        // Self-registration always creates producers; professional roles are
+        // granted only through manual verification.
+        role: AccountRole.PRODUCER,
         password: hashedPassword,
       });
       const mappedUser = userMapperToResponseDto(newUser);
