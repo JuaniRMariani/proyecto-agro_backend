@@ -5,6 +5,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { UserModule } from './modules/user/user.module';
+import { HealthModule } from './health/health.module';
 import { CowModule } from './modules/cow/cow.module';
 import { ImageModule } from './modules/image/image.module';
 import { ProfessionalAccessModule } from './modules/professional-access/professional-access.module';
@@ -42,6 +43,7 @@ import { buildThrottlerOptions } from './common/http/throttler.config';
       },
     }),
 
+    HealthModule,
     UserModule,
     AuthModule,
     CowModule,
