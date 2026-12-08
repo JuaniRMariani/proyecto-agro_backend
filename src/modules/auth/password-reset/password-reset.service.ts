@@ -40,18 +40,9 @@ export class PasswordResetService {
     private readonly emailService: EmailService,
     configService: ConfigService,
   ) {
-    const passwordResetSecret = configService.get<string>(
-      'PASSWORD_RESET_SECRET',
-    );
-    const jwtSecret = configService.get<string>('JWT_SECRET');
-    const secret = passwordResetSecret ?? jwtSecret;
+    const secret = configService.get<string>('PASSWORD_RESET_SECRET');
     if (!secret) {
-      throw new Error('PASSWORD_RESET_SECRET or JWT_SECRET is required');
-    }
-    if (!passwordResetSecret) {
-      this.logger.warn(
-        'PASSWORD_RESET_SECRET is not configured; using JWT_SECRET for compatibility',
-      );
+      throw new Error('PASSWORD_RESET_SECRET is required');
     }
     this.secret = secret;
   }

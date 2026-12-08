@@ -203,4 +203,21 @@ describe('PasswordResetService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(repository.consumeAndChangePassword.mock.calls).toHaveLength(0);
   });
+
+  it('fails fast when PASSWORD_RESET_SECRET is missing (no JWT_SECRET fallback)', () => {
+    const config = {
+      get: jest.fn((key: string) =>
+        key === 'JWT_SECRET' ? 'jwt-secret' : undefined,
+      ),
+    } as unknown as ConfigService;
+    expect(
+      () =>
+        new PasswordResetService(
+          repository,
+          userService as unknown as UserService,
+          emailService as unknown as EmailService,
+          config,
+        ),
+    ).toThrow('PASSWORD_RESET_SECRET is required');
+  });
 });

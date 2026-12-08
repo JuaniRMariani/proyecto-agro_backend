@@ -46,6 +46,7 @@ describe('UserService', () => {
       findByEmail: jest.fn(),
       findByEmailWithPassword: jest.fn(),
       changePassword: jest.fn(),
+      incrementTokenVersion: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({

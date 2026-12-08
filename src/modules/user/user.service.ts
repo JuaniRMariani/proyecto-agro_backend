@@ -45,6 +45,26 @@ export class UserService {
     return user?.tokenVersion ?? null;
   }
 
+  /** Current session state, used to validate JWTs against the database. */
+  async getAuthState(id: string): Promise<{
+    tokenVersion: number;
+    role: AccountRole;
+    email: string;
+  } | null> {
+    const user = await this.userRepository.findById(id);
+    if (!user) return null;
+    return {
+      tokenVersion: user.tokenVersion,
+      role: user.role,
+      email: user.email,
+    };
+  }
+
+  /** Invalidates every JWT previously issued to the user. */
+  async revokeSessions(id: string): Promise<void> {
+    await this.userRepository.incrementTokenVersion(id);
+  }
+
   async createUser(createUserDto: CreateUserDto): Promise<UserResponseDto> {
     assertBcryptPasswordLength(createUserDto.password);
     const hashedPassword = await bcrypt.hash(createUserDto.password, 10);

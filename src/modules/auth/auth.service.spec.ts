@@ -16,7 +16,10 @@ const comparePassword = bcrypt.compare as unknown as jest.MockedFunction<
 type UserServiceMock = jest.Mocked<
   Pick<
     UserService,
-    'createUser' | 'getUserByEmailWithPassword' | 'getUserTokenVersion'
+    | 'createUser'
+    | 'getUserByEmailWithPassword'
+    | 'getUserTokenVersion'
+    | 'revokeSessions'
   >
 >;
 type JwtServiceMock = jest.Mocked<Pick<JwtService, 'sign' | 'decode'>>;
@@ -54,6 +57,7 @@ describe('AuthService', () => {
       createUser: jest.fn(),
       getUserByEmailWithPassword: jest.fn(),
       getUserTokenVersion: jest.fn(),
+      revokeSessions: jest.fn(),
     };
     jwtService = { sign: jest.fn(), decode: jest.fn() };
     const module: TestingModule = await Test.createTestingModule({
@@ -139,9 +143,10 @@ describe('AuthService', () => {
     expect(userService.createUser.mock.calls).toHaveLength(0);
   });
 
-  it('rejects logout without token', async () => {
-    await expect(service.logout(undefined)).rejects.toThrow(
-      'Token no proporcionado',
-    );
+  it('revokes every issued token on logout by bumping tokenVersion', async () => {
+    await service.logout('11111111-1111-4111-8111-111111111111');
+    expect(userService.revokeSessions.mock.calls).toEqual([
+      ['11111111-1111-4111-8111-111111111111'],
+    ]);
   });
 });

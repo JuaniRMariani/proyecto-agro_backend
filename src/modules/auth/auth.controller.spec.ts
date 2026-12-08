@@ -76,9 +76,11 @@ describe('AuthController', () => {
     ).resolves.toEqual(authResponse);
   });
 
-  it('delegates logout with bearer token', async () => {
+  it('delegates logout for the authenticated user', async () => {
     await controller.logout(request);
-    expect(authService.logout.mock.calls).toContainEqual(['token']);
+    expect(authService.logout.mock.calls).toContainEqual([
+      authResponse.user.id,
+    ]);
   });
 
   it('exposes the three-step password reset contract', async () => {

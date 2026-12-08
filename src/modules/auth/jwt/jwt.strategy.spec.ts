@@ -5,14 +5,14 @@ import { AccountRole } from '../../user/account-role.enum';
 import { UserService } from '../../user/user.service';
 import { JwtStrategy } from './jwt.strategy';
 
-type UserServiceMock = jest.Mocked<Pick<UserService, 'getUserTokenVersion'>>;
+type UserServiceMock = jest.Mocked<Pick<UserService, 'getAuthState'>>;
 
 describe('JwtStrategy token version', () => {
   let strategy: JwtStrategy;
   let userService: UserServiceMock;
 
   beforeEach(async () => {
-    userService = { getUserTokenVersion: jest.fn() };
+    userService = { getAuthState: jest.fn() };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         JwtStrategy,
@@ -27,7 +27,11 @@ describe('JwtStrategy token version', () => {
   });
 
   it('accepts a token whose version matches current auth state', async () => {
-    userService.getUserTokenVersion.mockResolvedValue(2);
+    userService.getAuthState.mockResolvedValue({
+      tokenVersion: 2,
+      role: AccountRole.VETERINARIAN,
+      email: 'vet@example.com',
+    });
 
     await expect(
       strategy.validate({
@@ -44,7 +48,11 @@ describe('JwtStrategy token version', () => {
   });
 
   it('keeps legacy version-zero tokens compatible before a reset', async () => {
-    userService.getUserTokenVersion.mockResolvedValue(0);
+    userService.getAuthState.mockResolvedValue({
+      tokenVersion: 0,
+      role: AccountRole.PRODUCER,
+      email: 'old@example.com',
+    });
 
     await expect(
       strategy.validate({ sub: 'user-1', username: 'old@example.com' }),
@@ -56,7 +64,11 @@ describe('JwtStrategy token version', () => {
   });
 
   it('rejects old tokens after password reset increments auth state', async () => {
-    userService.getUserTokenVersion.mockResolvedValue(1);
+    userService.getAuthState.mockResolvedValue({
+      tokenVersion: 1,
+      role: AccountRole.PRODUCER,
+      email: 'user@example.com',
+    });
 
     await expect(
       strategy.validate({
@@ -64,6 +76,30 @@ describe('JwtStrategy token version', () => {
         email: 'user@example.com',
         version: 0,
       }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+
+  it('uses the database role so a manual approval applies immediately', async () => {
+    userService.getAuthState.mockResolvedValue({
+      tokenVersion: 0,
+      role: AccountRole.VETERINARIAN,
+      email: 'user@example.com',
+    });
+
+    await expect(
+      strategy.validate({
+        sub: 'user-1',
+        email: 'user@example.com',
+        role: AccountRole.PRODUCER,
+        version: 0,
+      }),
+    ).resolves.toMatchObject({ role: AccountRole.VETERINARIAN });
+  });
+
+  it('rejects tokens of deleted users', async () => {
+    userService.getAuthState.mockResolvedValue(null);
+    await expect(
+      strategy.validate({ sub: 'gone', version: 0 }),
     ).rejects.toBeInstanceOf(UnauthorizedException);
   });
 });

@@ -2,7 +2,7 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import type { AuthenticatedUser } from '../../../common/auth/authenticated-request.interface';
-import { AccountRole } from '../../user/account-role.enum';
+import type { AccountRole } from '../../user/account-role.enum';
 import { ConfigService } from '@nestjs/config';
 import { UserService } from '../../user/user.service';
 
@@ -32,16 +32,16 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload): Promise<AuthenticatedUser> {
-    const currentVersion = await this.userService.getUserTokenVersion(
-      payload.sub,
-    );
-    if (currentVersion === null || currentVersion !== (payload.version ?? 0)) {
+    const authState = await this.userService.getAuthState(payload.sub);
+    if (!authState || authState.tokenVersion !== (payload.version ?? 0)) {
       throw new UnauthorizedException('Token revocado');
     }
+    // Role and email come from the database so that a manual professional
+    // approval takes effect without re-issuing tokens.
     return {
       userId: payload.sub,
-      email: payload.email ?? payload.username ?? '',
-      role: payload.role ?? AccountRole.PRODUCER,
+      email: authState.email,
+      role: authState.role,
     };
   }
 }

@@ -59,4 +59,8 @@ export class UserTypeOrmRepository implements IUserRepository {
   async changePassword(id: string, newPassword: string): Promise<void> {
     await this.update(id, { password: newPassword });
   }
+
+  async incrementTokenVersion(id: string): Promise<void> {
+    await this.typeOrmRepo.increment({ id }, 'tokenVersion', 1);
+  }
 }

@@ -3,7 +3,6 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
-  UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
@@ -53,11 +52,8 @@ export class AuthService {
     return new AuthResponseDto({ accessToken, user: newUser });
   }
 
-  async logout(tokenToInvalidate: string | undefined): Promise<void> {
-    if (!tokenToInvalidate) {
-      throw new UnauthorizedException('Token no proporcionado');
-    }
-    await this.jwtService.decode(tokenToInvalidate);
+  async logout(userId: string): Promise<void> {
+    await this.userService.revokeSessions(userId);
   }
 
   private async validateUser(

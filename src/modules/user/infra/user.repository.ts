@@ -11,4 +11,5 @@ export interface IUserRepository {
   findByEmail(email: string): Promise<User | null>;
   findByEmailWithPassword(email: string): Promise<User | null>;
   changePassword(id: string, newPassword: string): Promise<void>;
+  incrementTokenVersion(id: string): Promise<void>;
 }
