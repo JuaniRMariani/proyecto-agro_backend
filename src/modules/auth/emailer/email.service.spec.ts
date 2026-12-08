@@ -18,7 +18,7 @@ describe('EmailService', () => {
     SMTP_HOST: 'smtp.resend.com',
     SMTP_PORT: '587',
     SMTP_USER: 'resend',
-    SMTP_PASSWORD: 're_test',
+    SMTP_PASSWORD: 'fake-smtp-password',
     SMTP_FROM: 'Ojo de Campo <no-reply@ojodecampo.com.ar>',
   };
   const config = { get: (key: string) => env[key] } as unknown as ConfigService;
