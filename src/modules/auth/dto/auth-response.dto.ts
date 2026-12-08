@@ -1,5 +1,5 @@
 ﻿import { ApiProperty } from '@nestjs/swagger';
-import { UserResponseDto } from 'src/modules/user/dto/user-response.dto';
+import { UserResponseDto } from '../../user/dto/user-response.dto';
 
 export class AuthResponseDto {
   @ApiProperty({ example: 'jwt.token.here' })

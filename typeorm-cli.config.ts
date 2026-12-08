@@ -9,7 +9,7 @@ export default new DataSource({
   type: 'postgres',
   url: process.env.DATABASE_URL,
   entities: ['src/**/*.entity.ts'],
-  migrations: ['src/database/migrations/*.ts'],
+  migrations: ['src/database/migrations/[0-9]*-*.ts'],
   // Verifies the server certificate (Neon uses publicly trusted certs).
   ssl: buildDatabaseSslOptions(process.env),
 });
