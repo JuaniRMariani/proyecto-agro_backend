@@ -4,16 +4,17 @@ import type { AuthenticatedRequest } from '../../common/auth/authenticated-reque
 import { AccountRole } from './account-role.enum';
 import { UserController } from './user.controller';
 import { UserService } from './user.service';
+import { AccountDeletionService } from './account-deletion/account-deletion.service';
 import { ProfessionalVerificationService } from './professional-verification/professional-verification.service';
 
-type UserControllerService = Pick<
-  UserService,
-  'getUserById' | 'updateUser' | 'deleteUser'
->;
+type UserControllerService = Pick<UserService, 'getUserById' | 'updateUser'>;
 
 describe('UserController', () => {
   let controller: UserController;
   let userService: jest.Mocked<UserControllerService>;
+  let accountDeletionService: jest.Mocked<
+    Pick<AccountDeletionService, 'deleteAccount'>
+  >;
   let verificationService: jest.Mocked<
     Pick<ProfessionalVerificationService, 'getStatus' | 'submit'>
   >;
@@ -31,8 +32,8 @@ describe('UserController', () => {
     userService = {
       getUserById: jest.fn(),
       updateUser: jest.fn(),
-      deleteUser: jest.fn(),
     };
+    accountDeletionService = { deleteAccount: jest.fn() };
     verificationService = {
       getStatus: jest.fn().mockResolvedValue({ status: 'none' }),
       submit: jest.fn(),
@@ -42,6 +43,7 @@ describe('UserController', () => {
       controllers: [UserController],
       providers: [
         { provide: UserService, useValue: userService },
+        { provide: AccountDeletionService, useValue: accountDeletionService },
         {
           provide: ProfessionalVerificationService,
           useValue: verificationService,
@@ -115,16 +117,11 @@ describe('UserController', () => {
     });
   });
 
-  it('deletes only the authenticated user', async () => {
-    await controller.deleteUser(request.user.userId, request);
+  it('deletes only the authenticated account', async () => {
+    await controller.deleteMe(request);
 
-    expect(userService.deleteUser).toHaveBeenCalledWith(request.user.userId);
-  });
-
-  it('rejects deletion of another user', () => {
-    expect(() =>
-      controller.deleteUser('22222222-2222-4222-8222-222222222222', request),
-    ).toThrow(NotFoundException);
-    expect(userService.deleteUser).not.toHaveBeenCalled();
+    expect(accountDeletionService.deleteAccount).toHaveBeenCalledWith(
+      request.user.userId,
+    );
   });
 });

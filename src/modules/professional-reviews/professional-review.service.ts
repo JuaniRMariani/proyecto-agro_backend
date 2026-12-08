@@ -207,11 +207,17 @@ export class ProfessionalReviewService {
         score: review.score.score,
         recordedAt: review.score.recordedAt,
       },
-      author: {
-        id: review.author.id,
-        fullName: review.author.fullName,
-        role: review.author.role,
-      },
+      author: review.author
+        ? {
+            id: review.author.id,
+            fullName: review.author.fullName,
+            role: review.author.role,
+          }
+        : {
+            id: null,
+            fullName: 'Cuenta eliminada',
+            role: AccountRole.PROFESSIONAL,
+          },
       title: review.title,
       assessment: review.assessment,
       recommendations: review.recommendations,

@@ -5,6 +5,7 @@ import { AddBcsScoreProvenance1787080002000 } from './1787080002000-AddBcsScoreP
 import { InitialSchema1768842440975 } from './1768842440975-InitialSchema';
 import { AddPasswordResetChallenges1787080003000 } from './1787080003000-AddPasswordResetChallenges';
 import { AddProfessionalVerificationRequests1787080004000 } from './1787080004000-AddProfessionalVerificationRequests';
+import { AllowAnonymizedReviewAuthors1787080005000 } from './1787080005000-AllowAnonymizedReviewAuthors';
 
 function createQueryRunner(): {
   runner: QueryRunner;
@@ -106,5 +107,17 @@ describe('professional feature migrations', () => {
     expect(down).toContain(
       'DROP TYPE "public"."professional_verification_status_enum"',
     );
+  });
+
+  it('makes review authors nullable so deleted accounts can be anonymized', async () => {
+    const migration = new AllowAnonymizedReviewAuthors1787080005000();
+
+    const up = (await runMigration(migration, 'up')).join('\n');
+    const down = (await runMigration(migration, 'down')).join('\n');
+
+    expect(up).toContain('"authorProfessionalId" DROP NOT NULL');
+    expect(up).toContain('ON DELETE SET NULL');
+    expect(down).toContain('"authorProfessionalId" SET NOT NULL');
+    expect(down).toContain('ON DELETE RESTRICT');
   });
 });

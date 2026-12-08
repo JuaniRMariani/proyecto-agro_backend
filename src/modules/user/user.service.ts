@@ -111,21 +111,6 @@ export class UserService {
     }
   }
 
-  async deleteUser(id: string): Promise<void> {
-    try {
-      await this.userRepository.delete(id);
-    } catch (error) {
-      if (hasDatabaseErrorCode(error, '23503')) {
-        throw new ConflictException(
-          'Las cuentas con historial o vínculos deben conservarse',
-        );
-      }
-      throw new InternalServerErrorException(
-        'No fue posible eliminar la cuenta',
-      );
-    }
-  }
-
   async getUserByEmail(email: string): Promise<UserResponseDto | null> {
     const user = await this.userRepository.findByEmail(email);
     if (!user) return null;

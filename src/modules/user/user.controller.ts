@@ -17,6 +17,7 @@ import { AuthGuard } from '@nestjs/passport';
 import {
   ApiBearerAuth,
   ApiCreatedResponse,
+  ApiNoContentResponse,
   ApiOkResponse,
   ApiTags,
 } from '@nestjs/swagger';
@@ -29,6 +30,7 @@ import { UserProfileResponseDto } from './dto/user-profile-response.dto';
 import { UserService } from './user.service';
 import { ProfessionalVerificationService } from './professional-verification/professional-verification.service';
 import { RequestProfessionalVerificationDto } from './professional-verification/dto/request-professional-verification.dto';
+import { AccountDeletionService } from './account-deletion/account-deletion.service';
 import { ProfessionalVerificationResponseDto } from './professional-verification/dto/professional-verification-response.dto';
 
 @Controller('user')
@@ -39,6 +41,7 @@ export class UserController {
   constructor(
     private readonly userService: UserService,
     private readonly professionalVerificationService: ProfessionalVerificationService,
+    private readonly accountDeletionService: AccountDeletionService,
   ) {}
 
   @ResponseMessage('Usuario obtenido exitosamente')
@@ -95,17 +98,14 @@ export class UserController {
     return this.userService.updateUser(request.user.userId, updatedUser);
   }
 
-  @ResponseMessage('Usuario eliminado exitosamente')
-  @Delete(':id')
-  @ApiOkResponse({
-    schema: { example: { message: 'Usuario eliminado exitosamente' } },
+  @Delete('me')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiNoContentResponse({
+    description:
+      'Cuenta eliminada. Borra vacas, análisis e imágenes; desvincula accesos profesionales y anonimiza devoluciones escritas.',
   })
-  deleteUser(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Request() request: AuthenticatedRequest,
-  ): Promise<void> {
-    this.assertSelf(id, request.user.userId);
-    return this.userService.deleteUser(request.user.userId);
+  deleteMe(@Request() request: AuthenticatedRequest): Promise<void> {
+    return this.accountDeletionService.deleteAccount(request.user.userId);
   }
 
   private async buildProfile(userId: string): Promise<UserProfileResponseDto> {

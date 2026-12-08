@@ -39,12 +39,13 @@ export class ProfessionalReview {
   @Column({ type: 'uuid' })
   scoreId: string;
 
-  @ManyToOne(() => User, { onDelete: 'RESTRICT' })
+  @ManyToOne(() => User, { onDelete: 'SET NULL', nullable: true })
   @JoinColumn({ name: 'authorProfessionalId' })
-  author: User;
+  author: User | null;
 
-  @Column({ type: 'uuid' })
-  authorProfessionalId: string;
+  /** Null once the author deleted their account. */
+  @Column({ type: 'uuid', nullable: true })
+  authorProfessionalId: string | null;
 
   @Column({ type: 'varchar', length: 200 })
   title: string;

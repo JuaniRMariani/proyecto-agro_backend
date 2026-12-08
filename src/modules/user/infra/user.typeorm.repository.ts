@@ -40,10 +40,6 @@ export class UserTypeOrmRepository implements IUserRepository {
     });
   }
 
-  async delete(id: string): Promise<void> {
-    await this.typeOrmRepo.delete(id);
-  }
-
   async findByEmail(email: string): Promise<User | null> {
     return await this.typeOrmRepo.findOneBy({ email });
   }

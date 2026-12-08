@@ -22,8 +22,12 @@ export class ReviewScoreResponseDto {
 }
 
 export class ReviewAuthorResponseDto {
-  @ApiProperty({ format: 'uuid' })
-  id: string;
+  @ApiProperty({
+    format: 'uuid',
+    nullable: true,
+    description: 'Null when the author deleted their account',
+  })
+  id: string | null;
 
   @ApiProperty({ example: 'Dra. Ana Pérez' })
   fullName: string;

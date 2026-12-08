@@ -42,7 +42,6 @@ describe('UserService', () => {
       findById: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
-      delete: jest.fn(),
       findByEmail: jest.fn(),
       findByEmailWithPassword: jest.fn(),
       changePassword: jest.fn(),
@@ -206,19 +205,6 @@ describe('UserService', () => {
     userRepository.findById.mockResolvedValue(makeUser({ tokenVersion: 4 }));
 
     await expect(service.getUserTokenVersion('user-1')).resolves.toBe(4);
-  });
-
-  it('deletes user', async () => {
-    await service.deleteUser('user-1');
-    expect(userRepository.delete.mock.calls).toContainEqual(['user-1']);
-  });
-
-  it('returns conflict when account history prevents deletion', async () => {
-    userRepository.delete.mockRejectedValue({ code: '23503' });
-
-    await expect(service.deleteUser('user-1')).rejects.toBeInstanceOf(
-      ConflictException,
-    );
   });
 
   it('returns null when getUserByEmailWithPassword does not exist', async () => {
