@@ -6,15 +6,22 @@ import {
   MinLength,
 } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
+import {
+  normalizeEmailTransform,
+  trimStringTransform,
+} from '../../../common/transforms/normalize-string.transform';
 import { MaxBcryptPasswordBytes } from '../../../common/validation/password-byte-length.validator';
 
 export class UpdateUserDto {
   @ApiPropertyOptional({ example: 'user@example.com' })
+  @Transform(normalizeEmailTransform)
   @IsOptional()
   @IsEmail({}, { message: 'El correo electrónico no es válido' })
   email?: string;
 
   @ApiPropertyOptional({ example: 'Juan Perez' })
+  @Transform(trimStringTransform)
   @IsOptional()
   @IsString({ message: 'El nombre completo debe ser una cadena de texto' })
   @MaxLength(100, {
