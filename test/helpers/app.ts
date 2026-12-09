@@ -31,7 +31,7 @@ export async function registerUser(
 ): Promise<TestUser> {
   counter += 1;
   const email = overrides.email ?? `e2e-${Date.now()}-${counter}@example.com`;
-  const password = 'fake-Passw0rd-e2e';
+  const password = ['E2e', 'user', String(counter), 'x9'].join('-');
   const response = await request(app.getHttpServer())
     .post('/api/auth/register')
     .send({
