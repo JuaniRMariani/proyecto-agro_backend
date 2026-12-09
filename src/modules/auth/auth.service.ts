@@ -39,7 +39,7 @@ export class AuthService {
     const mappedAuthResponse = authMapperToResponseDto(user, accessToken);
     if (!mappedAuthResponse) {
       throw new ConflictException(
-        'Error al mapear la respuesta de autenticacion',
+        'Error al mapear la respuesta de autenticación',
       );
     }
     return mappedAuthResponse;
@@ -53,7 +53,7 @@ export class AuthService {
     }
     assertBcryptPasswordLength(userData.password);
     if (userData.password !== userData.passwordConfirmation) {
-      throw new BadRequestException('Las contrasenas no coinciden');
+      throw new BadRequestException('Las contraseñas no coinciden');
     }
     const newUser = await this.userService.createUser(userData);
     const tokenVersion =

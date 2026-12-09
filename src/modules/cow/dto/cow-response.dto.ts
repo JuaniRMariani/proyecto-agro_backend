@@ -1,4 +1,4 @@
-﻿import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { BodyConditionScoreResponseDto } from './body-condition-score-response.dto';
 
 export class CowResponseDto {

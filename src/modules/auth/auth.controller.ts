@@ -60,7 +60,7 @@ export class AuthController {
   }
 
   @ResponseMessage(
-    'Si el correo esta registrado, recibiras un codigo de recuperacion',
+    'Si el correo está registrado, recibirás un código de recuperacion',
   )
   @Post('password-reset/request')
   @Throttle({ default: { limit: 3, ttl: 10 * 60_000 } })
@@ -72,7 +72,7 @@ export class AuthController {
     return this.passwordResetService.requestReset(body);
   }
 
-  @ResponseMessage('Codigo verificado exitosamente')
+  @ResponseMessage('Código verificado exitosamente')
   @Post('password-reset/verify')
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
@@ -83,12 +83,12 @@ export class AuthController {
     return this.passwordResetService.verifyReset(body);
   }
 
-  @ResponseMessage('Contrasena restablecida exitosamente')
+  @ResponseMessage('Contraseña restablecida exitosamente')
   @Post('password-reset/confirm')
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({
-    schema: { example: { message: 'Contrasena restablecida exitosamente' } },
+    schema: { example: { message: 'Contraseña restablecida exitosamente' } },
   })
   confirmPasswordReset(@Body() body: ConfirmPasswordResetDto): Promise<void> {
     return this.passwordResetService.confirmReset(body);

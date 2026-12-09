@@ -10,7 +10,7 @@ export function isBcryptPasswordLengthValid(value: string): boolean {
 export function assertBcryptPasswordLength(value: string): void {
   if (!isBcryptPasswordLengthValid(value)) {
     throw new BadRequestException(
-      `La contrasena no puede superar ${BCRYPT_MAX_PASSWORD_BYTES} bytes UTF-8`,
+      `La contraseña no puede superar ${BCRYPT_MAX_PASSWORD_BYTES} bytes UTF-8`,
     );
   }
 }
@@ -31,7 +31,7 @@ export function MaxBcryptPasswordBytes(
           );
         },
         defaultMessage(): string {
-          return `La contrasena no puede superar ${BCRYPT_MAX_PASSWORD_BYTES} bytes UTF-8`;
+          return `La contraseña no puede superar ${BCRYPT_MAX_PASSWORD_BYTES} bytes UTF-8`;
         },
       },
     });
