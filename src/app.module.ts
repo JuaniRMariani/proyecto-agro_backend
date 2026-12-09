@@ -41,6 +41,9 @@ import { buildThrottlerOptions } from './common/http/throttler.config';
             DATABASE_SSL_INSECURE: configService.get<string>(
               'DATABASE_SSL_INSECURE',
             ),
+            DATABASE_SSL_DISABLED: configService.get<string>(
+              'DATABASE_SSL_DISABLED',
+            ),
           }),
         };
       },

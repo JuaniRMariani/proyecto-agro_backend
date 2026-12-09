@@ -60,7 +60,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       : HttpStatus.INTERNAL_SERVER_ERROR;
     // Only server faults are reported; 4xx are the client's problem. This is
     // a no-op unless Sentry was initialized (SENTRY_DSN set).
-    if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
+    if (status >= 500) {
       Sentry.captureException(exception);
     }
     response.status(status).json({

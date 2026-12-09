@@ -1,5 +1,13 @@
 import type { ErrorEvent } from '@sentry/nestjs';
-import { buildSentryOptions, scrubSentryEvent } from './sentry.config';
+import { mkdtempSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import {
+  buildSentryOptions,
+  resolveRelease,
+  resolveTracesSampleRate,
+  scrubSentryEvent,
+} from './sentry.config';
 
 describe('buildSentryOptions', () => {
   it('is disabled without a DSN', () => {
@@ -13,7 +21,7 @@ describe('buildSentryOptions', () => {
     });
     expect(options).toMatchObject({
       environment: 'production',
-      tracesSampleRate: 0,
+      tracesSampleRate: 1.0,
       dataCollection: {
         userInfo: false,
         cookies: false,
@@ -31,6 +39,37 @@ describe('buildSentryOptions', () => {
         SENTRY_ENVIRONMENT: 'staging',
       })?.environment,
     ).toBe('staging');
+  });
+});
+
+describe('tracing and release', () => {
+  it('defaults to 0.1 in production and 1.0 elsewhere', () => {
+    expect(resolveTracesSampleRate({ NODE_ENV: 'production' })).toBe(0.1);
+    expect(resolveTracesSampleRate({ NODE_ENV: 'development' })).toBe(1);
+  });
+
+  it('honours a valid SENTRY_TRACES_SAMPLE_RATE and ignores invalid ones', () => {
+    expect(
+      resolveTracesSampleRate({
+        NODE_ENV: 'production',
+        SENTRY_TRACES_SAMPLE_RATE: '0.5',
+      }),
+    ).toBe(0.5);
+    expect(
+      resolveTracesSampleRate({
+        NODE_ENV: 'production',
+        SENTRY_TRACES_SAMPLE_RATE: '7',
+      }),
+    ).toBe(0.1);
+  });
+
+  it('reads the release from env, then from REVISION, else undefined', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rev-'));
+    const file = join(dir, 'REVISION');
+    expect(resolveRelease({}, file)).toBeUndefined();
+    writeFileSync(file, 'abc123\n');
+    expect(resolveRelease({}, file)).toBe('abc123');
+    expect(resolveRelease({ SENTRY_RELEASE: 'v1' }, file)).toBe('v1');
   });
 });
 

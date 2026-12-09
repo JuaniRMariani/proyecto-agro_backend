@@ -37,9 +37,13 @@ export class CowTypeOrmRepository implements ICowRepository {
     private readonly historyRepository: Repository<CowOwnershipHistory>,
     private readonly dataSource: DataSource,
     private readonly imagePolicy: CloudinaryImagePolicy,
-    /** Set only on the instances handed to `runInTransaction` callbacks. */
-    private readonly tx: EntityManager | null = null,
   ) {}
+
+  /**
+   * Set only on the instances handed to `runInTransaction` callbacks. Kept out
+   * of the constructor so Nest does not try to inject it.
+   */
+  private tx: EntityManager | null = null;
 
   private get cows(): Repository<Cow> {
     return this.tx ? this.tx.getRepository(Cow) : this.cowRepository;
@@ -65,18 +69,17 @@ export class CowTypeOrmRepository implements ICowRepository {
     if (this.tx) {
       return work(this);
     }
-    return this.dataSource.transaction((manager) =>
-      work(
-        new CowTypeOrmRepository(
-          this.cowRepository,
-          this.bcsRepository,
-          this.historyRepository,
-          this.dataSource,
-          this.imagePolicy,
-          manager,
-        ),
-      ),
-    );
+    return this.dataSource.transaction((manager) => {
+      const transactional = new CowTypeOrmRepository(
+        this.cowRepository,
+        this.bcsRepository,
+        this.historyRepository,
+        this.dataSource,
+        this.imagePolicy,
+      );
+      transactional.tx = manager;
+      return work(transactional);
+    });
   }
 
   /** Serializes concurrent syncs of one user for the current transaction. */
