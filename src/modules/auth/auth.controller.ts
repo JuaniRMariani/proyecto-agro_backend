@@ -31,10 +31,16 @@ import { Throttle } from '@nestjs/throttler';
 import { OptionalJwtAuthGuard } from '../../common/auth/optional-jwt-auth.guard';
 import { SkipCookieCsrf } from '../../common/auth/cookie-csrf.guard';
 import {
+  ANDROID_CLIENT,
   CLIENT_HEADER,
+  parseSessionClient,
   REFRESH_COOKIE_NAME,
-  WEB_CLIENT,
+  type SessionClient,
 } from './auth.constants';
+import {
+  MobileTokensResponseDto,
+  RefreshTokenBodyDto,
+} from './dto/refresh-token-body.dto';
 import { readCookie } from './session/cookies';
 import { SessionCookiesService } from './session/session-cookies.service';
 
@@ -54,7 +60,7 @@ export class AuthController {
   @ApiOkResponse({
     type: AuthResponseDto,
     description:
-      'With header `X-Client: web` the session is also set as httpOnly cookies (`odc_at`, `odc_rt`); the body is unchanged.',
+      'With header `X-Client: web` the session is also set as httpOnly cookies (`odc_at`, `odc_rt`); with `X-Client: android` the body also carries `refreshToken`.',
   })
   async login(
     @Body() loginData: LoginUserDto,
@@ -62,26 +68,37 @@ export class AuthController {
     @Res({ passthrough: true }) response: Response,
   ): Promise<AuthResponseDto> {
     const auth = await this.authService.login(loginData);
-    if (client?.trim().toLowerCase() === WEB_CLIENT) {
-      const refresh = await this.authService.startWebSession(auth.user.id);
-      this.sessionCookies.set(response, auth.accessToken, refresh.token);
-    }
-    return auth;
+    return this.attachSession(auth, client, response);
   }
 
   @ResponseMessage('Sesión renovada exitosamente')
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
+  // Per IP; mobile users behind carrier NAT share it, and a client refreshes
+  // about once an hour, so this is generous without allowing brute force.
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @ApiOkResponse({
     schema: { example: { success: true } },
     description:
-      'Rotates the `odc_rt` cookie and sets new `odc_at`/`odc_rt` cookies. 401 if the refresh token is missing, invalid, reused or expired.',
+      'Web: rotates the `odc_rt` cookie and sets new cookies (`{ success: true }`). Android (`X-Client: android` + body `{ refreshToken }`): returns `{ accessToken, refreshToken }`. 401 if missing, invalid, reused, expired or revoked.',
   })
   async refresh(
     @Req() request: ExpressRequest,
+    @Headers(CLIENT_HEADER) clientHeader: string | undefined,
+    @Body() body: RefreshTokenBodyDto,
     @Res({ passthrough: true }) response: Response,
-  ): Promise<{ success: true }> {
+  ): Promise<{ success: true } | MobileTokensResponseDto> {
+    if (parseSessionClient(clientHeader) === ANDROID_CLIENT) {
+      // Body mode: no ambient credentials, so no CSRF header is needed.
+      const session = await this.authService.refreshWebSession(
+        body?.refreshToken ?? null,
+        ANDROID_CLIENT,
+      );
+      return new MobileTokensResponseDto({
+        accessToken: session.accessToken,
+        refreshToken: session.refresh.token,
+      });
+    }
     try {
       const session = await this.authService.refreshWebSession(
         readCookie(request.headers.cookie, REFRESH_COOKIE_NAME),
@@ -105,8 +122,13 @@ export class AuthController {
   @SkipCookieCsrf()
   @Throttle({ default: { limit: 5, ttl: 60 * 60_000 } })
   @ApiCreatedResponse({ type: AuthResponseDto })
-  register(@Body() userData: CreateUserDto): Promise<AuthResponseDto> {
-    return this.authService.register(userData);
+  async register(
+    @Body() userData: CreateUserDto,
+    @Headers(CLIENT_HEADER) client: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<AuthResponseDto> {
+    const auth = await this.authService.register(userData);
+    return this.attachSession(auth, client, response);
   }
 
   @ResponseMessage('Usuario deslogeado exitosamente')
@@ -115,15 +137,23 @@ export class AuthController {
   @ApiOkResponse({
     schema: { example: { message: 'Usuario deslogeado exitosamente' } },
     description:
-      'Needs a valid access token (Bearer or `odc_at`) or, for web sessions, just a valid `odc_rt` cookie. Clears both cookies.',
+      'Needs a valid access token (Bearer or `odc_at`) or just a valid refresh token: the `odc_rt` cookie (web) or body `{ refreshToken }` with `X-Client: android`. Clears the web cookies.',
   })
   async logout(
     @Request() request: Partial<AuthenticatedRequest>,
+    @Headers(CLIENT_HEADER) clientHeader: string | undefined,
+    @Body() body: RefreshTokenBodyDto,
     @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
+    const android = parseSessionClient(clientHeader) === ANDROID_CLIENT;
     try {
       if (request.user) {
         await this.authService.logout(request.user.userId);
+      } else if (android) {
+        await this.authService.logoutWithRefreshToken(
+          body?.refreshToken ?? null,
+          ANDROID_CLIENT,
+        );
       } else {
         await this.authService.logoutWithRefreshToken(
           readCookie(request.headers?.cookie, REFRESH_COOKIE_NAME),
@@ -170,5 +200,24 @@ export class AuthController {
   })
   confirmPasswordReset(@Body() body: ConfirmPasswordResetDto): Promise<void> {
     return this.passwordResetService.confirmReset(body);
+  }
+
+  /** Adds the refresh token (android) or session cookies (web) to a login. */
+  private async attachSession(
+    auth: AuthResponseDto,
+    clientHeader: string | undefined,
+    response: Response,
+  ): Promise<AuthResponseDto> {
+    const client: SessionClient | null = parseSessionClient(clientHeader);
+    if (client === null) return auth;
+    const refresh = await this.authService.startWebSession(
+      auth.user.id,
+      client,
+    );
+    if (client === 'web') {
+      this.sessionCookies.set(response, auth.accessToken, refresh.token);
+      return auth;
+    }
+    return new AuthResponseDto({ ...auth, refreshToken: refresh.token });
   }
 }

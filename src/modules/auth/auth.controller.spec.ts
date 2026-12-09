@@ -89,17 +89,21 @@ describe('AuthController', () => {
       ),
     ).resolves.toEqual(authResponse);
     await expect(
-      controller.register({
-        fullName: 'Test',
-        email: 't@example.com',
-        password: 'pass12',
-        passwordConfirmation: 'pass12',
-      }),
+      controller.register(
+        {
+          fullName: 'Test',
+          email: 't@example.com',
+          password: 'pass12',
+          passwordConfirmation: 'pass12',
+        },
+        undefined,
+        response,
+      ),
     ).resolves.toEqual(authResponse);
   });
 
   it('delegates logout for the authenticated user', async () => {
-    await controller.logout(request, response);
+    await controller.logout(request, undefined, {}, response);
     expect(authService.logout.mock.calls).toContainEqual([
       authResponse.user.id,
     ]);
@@ -114,7 +118,7 @@ describe('AuthController', () => {
     });
     const credentials = { email: 't@example.com', password: 'pass' };
 
-    await controller.login(credentials, 'android', response);
+    await controller.login(credentials, undefined, response);
     expect(sessionCookies.set.mock.calls).toHaveLength(0);
 
     await expect(
@@ -134,7 +138,9 @@ describe('AuthController', () => {
       refresh: { token: 'fake-next', expiresAt: new Date() },
     });
 
-    await expect(controller.refresh(cookieRequest, response)).resolves.toEqual({
+    await expect(
+      controller.refresh(cookieRequest, undefined, {}, response),
+    ).resolves.toEqual({
       success: true,
     });
     expect(authService.refreshWebSession.mock.calls[0]).toEqual([
@@ -148,9 +154,74 @@ describe('AuthController', () => {
       new UnauthorizedException(),
     );
     await expect(
-      controller.refresh(cookieRequest, response),
+      controller.refresh(cookieRequest, undefined, {}, response),
     ).rejects.toBeInstanceOf(UnauthorizedException);
     expect(sessionCookies.clear.mock.calls).toEqual([[response]]);
+  });
+
+  it('gives android a refreshToken in the body and sets no cookies', async () => {
+    authService.login.mockResolvedValue({ ...authResponse });
+    authService.startWebSession.mockResolvedValue({
+      token: 'fake-mobile-refresh',
+      expiresAt: new Date(),
+    });
+    const result = await controller.login(
+      { email: 't@example.com', password: 'pass' },
+      'Android',
+      response,
+    );
+    expect(result).toMatchObject({
+      accessToken: 'token',
+      refreshToken: 'fake-mobile-refresh',
+    });
+    expect(authService.startWebSession.mock.calls[0]).toEqual([
+      authResponse.user.id,
+      'android',
+    ]);
+    expect(sessionCookies.set.mock.calls).toHaveLength(0);
+  });
+
+  it('refreshes android sessions from the body and does not touch cookies', async () => {
+    authService.refreshWebSession.mockResolvedValueOnce({
+      accessToken: 'fake-access',
+      refresh: { token: 'fake-next', expiresAt: new Date() },
+    });
+    const result = await controller.refresh(
+      { headers: {} } as Request,
+      'android',
+      { refreshToken: 'fake-body-token' },
+      response,
+    );
+    expect(result).toEqual({
+      accessToken: 'fake-access',
+      refreshToken: 'fake-next',
+    });
+    expect(authService.refreshWebSession.mock.calls[0]).toEqual([
+      'fake-body-token',
+      'android',
+    ]);
+    expect(sessionCookies.set.mock.calls).toHaveLength(0);
+
+    authService.refreshWebSession.mockRejectedValueOnce(
+      new UnauthorizedException(),
+    );
+    await expect(
+      controller.refresh({ headers: {} } as Request, 'android', {}, response),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(sessionCookies.clear.mock.calls).toHaveLength(0);
+  });
+
+  it('logs out android with only a refresh token in the body', async () => {
+    await controller.logout(
+      { headers: {} },
+      'android',
+      { refreshToken: 'fake-body-token' },
+      response,
+    );
+    expect(authService.logoutWithRefreshToken.mock.calls).toEqual([
+      ['fake-body-token', 'android'],
+    ]);
+    expect(authService.logout.mock.calls).toHaveLength(0);
   });
 
   it('exposes the three-step password reset contract', async () => {

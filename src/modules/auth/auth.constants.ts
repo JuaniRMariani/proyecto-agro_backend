@@ -20,3 +20,26 @@ export const CSRF_HEADER_VALUE = 'XMLHttpRequest';
 
 /** A just-rotated refresh token may be replayed within this window (two tabs). */
 export const REFRESH_REUSE_GRACE_MS = 30_000;
+
+/** Lifetime of the opaque refresh token issued to the Android app. */
+export const MOBILE_REFRESH_TOKEN_TTL_SECONDS = 60 * 24 * 60 * 60;
+
+export const ANDROID_CLIENT = 'android';
+
+export type SessionClient = 'web' | 'android';
+
+export function refreshTtlSeconds(client: SessionClient): number {
+  return client === 'android'
+    ? MOBILE_REFRESH_TOKEN_TTL_SECONDS
+    : REFRESH_TOKEN_TTL_SECONDS;
+}
+
+/** Value of the X-Client header, or null for legacy clients. */
+export function parseSessionClient(
+  header: string | undefined,
+): SessionClient | null {
+  const value = header?.trim().toLowerCase();
+  if (value === WEB_CLIENT) return 'web';
+  if (value === ANDROID_CLIENT) return 'android';
+  return null;
+}

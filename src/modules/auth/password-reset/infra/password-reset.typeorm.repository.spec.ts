@@ -1,3 +1,4 @@
+import { RefreshToken } from '../../session/refresh-token.entity';
 import { createHash } from 'crypto';
 import type { DataSource, EntityManager } from 'typeorm';
 import { PasswordResetChallenge } from '../password-reset-challenge.entity';
@@ -215,7 +216,9 @@ describe('PasswordResetTypeOrmRepository atomic transitions', () => {
 
     expect(consumed).toBe(true);
     expect(hashPassword.mock.calls).toHaveLength(1);
-    expect(update.mock.calls).toHaveLength(1);
+    // User password + every refresh family of the user revoked.
+    expect(update.mock.calls).toHaveLength(2);
+    expect((update.mock.calls as unknown[][])[1][0]).toBe(RefreshToken);
     expect(increment.mock.calls).toHaveLength(1);
     expect(challenge.consumedAt).toBeInstanceOf(Date);
     expect(challenge.resetTokenHash).toBeNull();
