@@ -4,7 +4,8 @@ import { User } from '../user.entity';
 import { CreateUserDto } from '../dto/create-user.dto';
 import { UpdateUserDto } from '../dto/update-user.dto';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
+import { RefreshToken } from '../../auth/session/refresh-token.entity';
 
 @Injectable()
 export class UserTypeOrmRepository implements IUserRepository {
@@ -35,6 +36,12 @@ export class UserTypeOrmRepository implements IUserRepository {
       manager.merge(User, existingUser, user);
       if (user.password !== undefined) {
         existingUser.tokenVersion += 1;
+        // A new password ends every refresh family (web and mobile).
+        await manager.update(
+          RefreshToken,
+          { userId: id, revokedAt: IsNull() },
+          { revokedAt: new Date() },
+        );
       }
       return manager.save(User, existingUser);
     });

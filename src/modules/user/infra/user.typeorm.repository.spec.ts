@@ -1,3 +1,4 @@
+import { RefreshToken } from '../../auth/session/refresh-token.entity';
 import type { EntityManager, Repository } from 'typeorm';
 import { AccountRole } from '../account-role.enum';
 import { User } from '../user.entity';
@@ -41,6 +42,7 @@ describe('UserTypeOrmRepository auth state', () => {
           (_target: typeof User, entity: User, update: Partial<User>) =>
             Object.assign(entity, update),
         ),
+      update: jest.fn().mockResolvedValue(undefined),
       save: jest
         .fn()
         .mockImplementation((_target: typeof User, entity: User) =>
@@ -59,6 +61,9 @@ describe('UserTypeOrmRepository auth state', () => {
     await expect(
       repository.update(user.id, { password: 'new-hash' }),
     ).resolves.toMatchObject({ password: 'new-hash', tokenVersion: 3 });
+    expect(
+      ((manager.update as jest.Mock).mock.calls as unknown[][])[0][0],
+    ).toBe(RefreshToken);
     expect((manager.findOne as jest.Mock).mock.calls[0]).toEqual([
       User,
       {

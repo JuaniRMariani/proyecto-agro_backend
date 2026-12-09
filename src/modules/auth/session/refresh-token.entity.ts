@@ -6,6 +6,7 @@ import {
   PrimaryColumn,
   Unique,
 } from 'typeorm';
+import type { SessionClient } from '../auth.constants';
 
 /**
  * One row per issued refresh token. Tokens are opaque; only their SHA-256 is
@@ -29,6 +30,10 @@ export class RefreshToken {
 
   @Column({ type: 'char', length: 64 })
   tokenHash: string;
+
+  /** Which client owns the family; decides TTL and the presentation mode. */
+  @Column({ type: 'varchar', length: 16, default: 'web' })
+  client: SessionClient;
 
   /** Session version at issue time; a bump (logout, password change) kills it. */
   @Column({ type: 'integer' })

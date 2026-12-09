@@ -4,7 +4,8 @@ import { DataSource, EntityManager, IsNull, LessThan, Not } from 'typeorm';
 import { User } from '../../user/user.entity';
 import {
   REFRESH_REUSE_GRACE_MS,
-  REFRESH_TOKEN_TTL_SECONDS,
+  refreshTtlSeconds,
+  type SessionClient,
 } from '../auth.constants';
 import { RefreshToken } from './refresh-token.entity';
 
@@ -44,22 +45,28 @@ export class RefreshTokenService {
   async issue(
     userId: string,
     tokenVersion: number,
+    client: SessionClient = 'web',
   ): Promise<IssuedRefreshToken> {
     return this.insert(this.dataSource.manager, {
+      client,
       userId,
       familyId: randomUUID(),
       tokenVersion,
     });
   }
 
-  async rotate(presentedToken: string): Promise<RotationResult> {
+  async rotate(
+    presentedToken: string,
+    client: SessionClient = 'web',
+  ): Promise<RotationResult> {
     const tokenHash = hashRefreshToken(presentedToken);
     return this.dataSource.transaction(async (manager) => {
       const current = await manager.findOne(RefreshToken, {
         where: { tokenHash },
         lock: { mode: 'pessimistic_write' },
       });
-      if (!current) {
+      // A token only works in the mode of the client that received it.
+      if (!current || current.client !== client) {
         return { kind: 'invalid' } as const;
       }
       const now = new Date();
@@ -83,6 +90,7 @@ export class RefreshTokenService {
       }
 
       const refresh = await this.insert(manager, {
+        client: current.client,
         userId: current.userId,
         familyId: current.familyId,
         tokenVersion: current.tokenVersion,
@@ -143,11 +151,14 @@ export class RefreshTokenService {
   }
 
   /** Revokes the whole family of a presented token. False if unknown. */
-  async revokeFamilyOfToken(presentedToken: string): Promise<boolean> {
+  async revokeFamilyOfToken(
+    presentedToken: string,
+    client: SessionClient = 'web',
+  ): Promise<boolean> {
     const row = await this.dataSource.manager.findOneBy(RefreshToken, {
       tokenHash: hashRefreshToken(presentedToken),
     });
-    if (!row) return false;
+    if (!row || row.client !== client) return false;
     await this.revokeFamilyIn(
       this.dataSource.manager,
       row.familyId,
@@ -175,15 +186,23 @@ export class RefreshTokenService {
 
   private async insert(
     manager: DataSource['manager'],
-    input: { userId: string; familyId: string; tokenVersion: number },
+    input: {
+      userId: string;
+      familyId: string;
+      tokenVersion: number;
+      client: SessionClient;
+    },
   ): Promise<IssuedRefreshToken & { id: string }> {
     const token = newOpaqueToken();
-    const expiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_SECONDS * 1000);
+    const expiresAt = new Date(
+      Date.now() + refreshTtlSeconds(input.client) * 1000,
+    );
     const id = randomUUID();
     await manager.insert(RefreshToken, {
       id,
       userId: input.userId,
       familyId: input.familyId,
+      client: input.client,
       tokenHash: hashRefreshToken(token),
       tokenVersion: input.tokenVersion,
       expiresAt,

@@ -87,6 +87,21 @@ Contrato para el cliente web. La app Android sigue usando `Authorization: Bearer
 - CORS: `CORS_ORIGINS` con credenciales; se permiten los headers `X-Client` y `X-Requested-With`. Usá `fetch(..., { credentials: 'include' })`.
 - `Secure` se activa solo con `NODE_ENV=production`; en desarrollo las cookies andan por http. Como son `SameSite=Lax`, la web y la API tienen que ser del mismo sitio (mismo dominio registrable).
 
+## Refresh tokens para Android
+
+Aditivo: sin el header `X-Client: android` todo funciona como antes (access token de 1 h, sin refresh).
+
+| Endpoint | Comportamiento |
+| --- | --- |
+| `POST /api/auth/login` y `/register` con `X-Client: android` | Mismo JSON de siempre más `data.refreshToken` (opaco, 60 días, rotativo). No se setean cookies. |
+| `POST /api/auth/refresh` con `X-Client: android` y body `{ "refreshToken": "..." }` | `200 { data: { accessToken, refreshToken } }`. Hay que guardar el nuevo `refreshToken` (el anterior queda gastado). `401` si es inválido, vencido, revocado o reutilizado. No requiere `X-Requested-With` (no hay credenciales ambientales). Límite: 30 req/min por IP. |
+| `POST /api/auth/logout` con `X-Client: android` y body `{ "refreshToken": "..." }` | Revoca esa familia aunque el access token esté vencido. Con un Bearer válido además sube `tokenVersion` y revoca todas las familias, como hoy. |
+
+- Mismo almacenamiento hasheado, familia, rotación, ventana de gracia de 30 s (un solo uso) y detección de reutilización que la sesión web. Cada vida del token se renueva en cada rotación (60 días desde el último uso).
+- Un token solo sirve en el modo del cliente que lo recibió: un token web no se acepta en el body y viceversa.
+- Cambiar o restablecer la contraseña y borrar la cuenta revocan todas las familias del usuario.
+- Reintentos de red: si el cliente no llega a guardar la respuesta de un refresh, reenviar el mismo token dentro de los 30 s devuelve un par nuevo (una vez); pasado ese plazo hay que volver a iniciar sesión.
+
 ## Otros endpoints nuevos
 
 - `POST /api/cows/:id/transfer` crea una solicitud `pending`; el destinatario la ve en `GET /api/cows/transfers/incoming` y la resuelve con `POST /api/cows/transfers/:id/accept|reject` (el dueño puede `cancel`). La vaca cambia de dueño solo al aceptar.

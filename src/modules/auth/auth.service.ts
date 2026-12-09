@@ -18,6 +18,7 @@ import {
   IssuedRefreshToken,
   RefreshTokenService,
 } from './session/refresh-token.service';
+import type { SessionClient } from './auth.constants';
 import { assertBcryptPasswordLength } from '../../common/validation/password-byte-length.validator';
 
 /** bcrypt hash (cost 10) of a random throwaway value; matches no password. */
@@ -68,19 +69,25 @@ export class AuthService {
   }
 
   /** Starts the refresh-token family of a cookie (web) session. */
-  async startWebSession(userId: string): Promise<IssuedRefreshToken> {
+  async startWebSession(
+    userId: string,
+    client: SessionClient = 'web',
+  ): Promise<IssuedRefreshToken> {
     const tokenVersion =
       (await this.userService.getUserTokenVersion(userId)) ?? 0;
-    return this.refreshTokenService.issue(userId, tokenVersion);
+    return this.refreshTokenService.issue(userId, tokenVersion, client);
   }
 
   /** Rotates the refresh token and returns a fresh access token with it. */
-  async refreshWebSession(presentedToken: string | null): Promise<{
+  async refreshWebSession(
+    presentedToken: string | null,
+    client: SessionClient = 'web',
+  ): Promise<{
     accessToken: string;
     refresh: IssuedRefreshToken;
   }> {
     const rotation = presentedToken
-      ? await this.refreshTokenService.rotate(presentedToken)
+      ? await this.refreshTokenService.rotate(presentedToken, client)
       : ({ kind: 'invalid' } as const);
     if (rotation.kind !== 'rotated') {
       throw new UnauthorizedException('Sesión inválida o expirada');
@@ -97,9 +104,15 @@ export class AuthService {
   }
 
   /** Logout of a cookie session whose access token is gone or expired. */
-  async logoutWithRefreshToken(presentedToken: string | null): Promise<void> {
+  async logoutWithRefreshToken(
+    presentedToken: string | null,
+    client: SessionClient = 'web',
+  ): Promise<void> {
     const revoked = presentedToken
-      ? await this.refreshTokenService.revokeFamilyOfToken(presentedToken)
+      ? await this.refreshTokenService.revokeFamilyOfToken(
+          presentedToken,
+          client,
+        )
       : false;
     if (!revoked) {
       throw new UnauthorizedException('Sesión inválida o expirada');
