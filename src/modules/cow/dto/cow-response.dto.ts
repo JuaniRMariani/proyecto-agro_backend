@@ -11,7 +11,11 @@ export class CowResponseDto {
   @ApiPropertyOptional({ example: 'Holstein' })
   breed?: string;
 
-  @ApiProperty({ example: 900 })
+  @ApiProperty({
+    example: 900,
+    description:
+      '0 when the weight was never recorded (kept numeric for older clients)',
+  })
   weight: number;
 
   @ApiPropertyOptional({ example: 'Buenos Aires, Argentina' })

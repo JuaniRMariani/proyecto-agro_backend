@@ -3,6 +3,8 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseUUIDPipe,
   Post,
@@ -13,6 +15,8 @@ import {
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { CowService } from './cow.service';
+import { CowTransferService } from './cow-transfer.service';
+import { CowTransferResponseDto } from './dto/cow-transfer-response.dto';
 import { CowResponseDto } from './dto/cow-response.dto';
 import { BodyConditionScoreResponseDto } from './dto/body-condition-score-response.dto';
 import { CowOwnershipHistoryResponseDto } from './dto/cow-ownership-history-response.dto';
@@ -37,7 +41,10 @@ import { OverrideBodyConditionScoreDto } from './dto/override-body-condition-sco
 @ApiBearerAuth()
 @UseGuards(AuthGuard('jwt'))
 export class CowController {
-  constructor(private readonly cowService: CowService) {}
+  constructor(
+    private readonly cowService: CowService,
+    private readonly transferService: CowTransferService,
+  ) {}
 
   @ResponseMessage('Cows retrieved successfully')
   @Get()
@@ -46,6 +53,48 @@ export class CowController {
     @Request() request: AuthenticatedRequest,
   ): Promise<CowResponseDto[]> {
     return this.cowService.getCowsByUserId(request.user.userId);
+  }
+
+  @ResponseMessage('Incoming transfers retrieved successfully')
+  @Get('transfers/incoming')
+  @ApiOkResponse({ type: CowTransferResponseDto, isArray: true })
+  listIncomingTransfers(
+    @Request() request: AuthenticatedRequest,
+  ): Promise<CowTransferResponseDto[]> {
+    return this.transferService.listIncoming(request.user.userId);
+  }
+
+  @ResponseMessage('Transfer accepted successfully')
+  @Post('transfers/:transferId/accept')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: CowResponseDto })
+  acceptTransfer(
+    @Param('transferId', ParseUUIDPipe) transferId: string,
+    @Request() request: AuthenticatedRequest,
+  ): Promise<CowResponseDto> {
+    return this.transferService.accept(transferId, request.user.userId);
+  }
+
+  @ResponseMessage('Transfer rejected successfully')
+  @Post('transfers/:transferId/reject')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: CowTransferResponseDto })
+  rejectTransfer(
+    @Param('transferId', ParseUUIDPipe) transferId: string,
+    @Request() request: AuthenticatedRequest,
+  ): Promise<CowTransferResponseDto> {
+    return this.transferService.reject(transferId, request.user.userId);
+  }
+
+  @ResponseMessage('Transfer cancelled successfully')
+  @Post('transfers/:transferId/cancel')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: CowTransferResponseDto })
+  cancelTransfer(
+    @Param('transferId', ParseUUIDPipe) transferId: string,
+    @Request() request: AuthenticatedRequest,
+  ): Promise<CowTransferResponseDto> {
+    return this.transferService.cancel(transferId, request.user.userId);
   }
 
   @ResponseMessage('Cow retrieved successfully')
@@ -139,19 +188,19 @@ export class CowController {
     return this.cowService.deleteCow(id, request.user.userId);
   }
 
-  @ResponseMessage('Cow ownership transferred successfully')
+  @ResponseMessage('Transfer request created successfully')
   @Post(':id/transfer')
-  @ApiOkResponse({ type: CowResponseDto })
+  @ApiCreatedResponse({
+    type: CowTransferResponseDto,
+    description:
+      'Creates a PENDING request; ownership moves only when the recipient accepts it.',
+  })
   async transferOwnership(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() transferDto: TransferCowOwnershipDto,
     @Request() request: AuthenticatedRequest,
-  ): Promise<CowResponseDto> {
-    return this.cowService.transferOwnership(
-      id,
-      request.user.userId,
-      transferDto,
-    );
+  ): Promise<CowTransferResponseDto> {
+    return this.transferService.request(id, request.user.userId, transferDto);
   }
 
   @ResponseMessage('Ownership history retrieved successfully')

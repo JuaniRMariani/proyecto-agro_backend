@@ -7,24 +7,27 @@ import {
   OneToMany,
   ManyToOne,
   JoinColumn,
+  Unique,
 } from 'typeorm';
 import { BodyConditionScore } from './body-condition-score.entity';
 import { User } from '../user/user.entity';
 import { CowOwnershipHistory } from './cow-ownership-history.entity';
 
 @Entity('cows')
+// A tag only has to be unique within one owner's herd.
+@Unique('UQ_cows_user_tag_number', ['userId', 'tagNumber'])
 export class Cow {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ unique: true })
+  @Column()
   tagNumber: string;
 
   @Column({ type: 'varchar', length: 100, nullable: true })
   breed?: string;
 
-  @Column({ type: 'decimal', precision: 10, scale: 2 })
-  weight: number;
+  @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })
+  weight: number | null;
 
   @ManyToOne(() => User, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'userId' })

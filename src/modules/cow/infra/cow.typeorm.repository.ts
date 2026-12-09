@@ -6,7 +6,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource } from 'typeorm';
+import { Repository, DataSource, EntityManager } from 'typeorm';
 import { ICowRepository } from './cow.repository';
 import { Cow } from '../cow.entity';
 import { BodyConditionScore } from '../body-condition-score.entity';
@@ -37,10 +37,58 @@ export class CowTypeOrmRepository implements ICowRepository {
     private readonly historyRepository: Repository<CowOwnershipHistory>,
     private readonly dataSource: DataSource,
     private readonly imagePolicy: CloudinaryImagePolicy,
+    /** Set only on the instances handed to `runInTransaction` callbacks. */
+    private readonly tx: EntityManager | null = null,
   ) {}
 
+  private get cows(): Repository<Cow> {
+    return this.tx ? this.tx.getRepository(Cow) : this.cowRepository;
+  }
+
+  private get scores(): Repository<BodyConditionScore> {
+    return this.tx
+      ? this.tx.getRepository(BodyConditionScore)
+      : this.bcsRepository;
+  }
+
+  private get history(): Repository<CowOwnershipHistory> {
+    return this.tx
+      ? this.tx.getRepository(CowOwnershipHistory)
+      : this.historyRepository;
+  }
+
+  /**
+   * Runs `work` with a repository bound to a single database transaction:
+   * everything commits together or is rolled back if `work` throws.
+   */
+  runInTransaction<T>(work: (repo: ICowRepository) => Promise<T>): Promise<T> {
+    if (this.tx) {
+      return work(this);
+    }
+    return this.dataSource.transaction((manager) =>
+      work(
+        new CowTypeOrmRepository(
+          this.cowRepository,
+          this.bcsRepository,
+          this.historyRepository,
+          this.dataSource,
+          this.imagePolicy,
+          manager,
+        ),
+      ),
+    );
+  }
+
+  /** Serializes concurrent syncs of one user for the current transaction. */
+  async lockUserSync(userId: string): Promise<void> {
+    await (this.tx ?? this.dataSource.manager).query(
+      'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+      [`cow-sync:${userId}`],
+    );
+  }
+
   async findAll(): Promise<Cow[]> {
-    return await this.cowRepository.find({
+    return await this.cows.find({
       where: { deleted: false },
       relations: ['bodyConditionScores'],
       order: { createdAt: 'DESC' },
@@ -48,7 +96,7 @@ export class CowTypeOrmRepository implements ICowRepository {
   }
 
   async findAllByUserId(userId: string): Promise<Cow[]> {
-    return await this.cowRepository.find({
+    return await this.cows.find({
       where: { userId, deleted: false },
       relations: ['bodyConditionScores'],
       order: { createdAt: 'DESC' },
@@ -56,64 +104,58 @@ export class CowTypeOrmRepository implements ICowRepository {
   }
 
   async findById(id: string): Promise<Cow | null> {
-    return await this.cowRepository.findOneBy({ id, deleted: false });
+    return await this.cows.findOneBy({ id, deleted: false });
   }
 
   async findByIdAndUserId(id: string, userId: string): Promise<Cow | null> {
-    return await this.cowRepository.findOne({
+    return await this.cows.findOne({
       where: { id, userId, deleted: false },
     });
   }
 
   async findByIdWithBcs(id: string): Promise<Cow | null> {
-    return await this.cowRepository.findOne({
+    return await this.cows.findOne({
       where: { id, deleted: false },
       relations: ['bodyConditionScores'],
       order: { bodyConditionScores: { recordedAt: 'DESC' } },
     });
   }
 
-  async findByTagNumber(tagNumber: string): Promise<Cow | null> {
-    return await this.cowRepository.findOneBy({ tagNumber, deleted: false });
+  async findByTagNumber(
+    tagNumber: string,
+    userId: string,
+  ): Promise<Cow | null> {
+    return await this.cows.findOneBy({ tagNumber, userId, deleted: false });
   }
 
   async findByTagNumberIncludingDeleted(
     tagNumber: string,
+    userId: string,
   ): Promise<Cow | null> {
-    return await this.cowRepository.findOneBy({ tagNumber });
+    return await this.cows.findOneBy({ tagNumber, userId });
   }
 
   async create(cowData: CreateCowDto, userId: string): Promise<Cow> {
-    const queryRunner = this.dataSource.createQueryRunner();
-    await queryRunner.connect();
-    await queryRunner.startTransaction();
-
-    try {
-      const newCow = this.cowRepository.create({
-        ...cowData,
-        userId,
-        deleted: false,
-        syncAt: new Date(),
-      });
-      const savedCow = await queryRunner.manager.save(newCow);
-
-      // Create initial ownership history
-      const history = this.historyRepository.create({
-        cowId: savedCow.id,
-        previousUserId: null,
-        newUserId: userId,
-        reason: 'Initial registration',
-      });
-      await queryRunner.manager.save(history);
-
-      await queryRunner.commitTransaction();
+    const insert = async (manager: EntityManager): Promise<Cow> => {
+      const savedCow = await manager.save(
+        manager.create(Cow, {
+          ...cowData,
+          userId,
+          deleted: false,
+          syncAt: new Date(),
+        }),
+      );
+      await manager.save(
+        manager.create(CowOwnershipHistory, {
+          cowId: savedCow.id,
+          previousUserId: null,
+          newUserId: userId,
+          reason: 'Initial registration',
+        }),
+      );
       return savedCow;
-    } catch (error) {
-      await queryRunner.rollbackTransaction();
-      throw error;
-    } finally {
-      await queryRunner.release();
-    }
+    };
+    return this.tx ? insert(this.tx) : this.dataSource.transaction(insert);
   }
 
   async update(
@@ -121,14 +163,18 @@ export class CowTypeOrmRepository implements ICowRepository {
     userId: string,
     cowData: CowUpdateData,
   ): Promise<Cow> {
-    const existingCow = await this.findByIdAndUserId(id, userId);
+    // Restoring a soft-deleted cow must be able to find it.
+    const existingCow =
+      cowData.deleted === false
+        ? await this.cows.findOneBy({ id, userId })
+        : await this.findByIdAndUserId(id, userId);
     if (!existingCow) {
       throw new NotFoundException(
         'Cow not found or you do not have permission',
       );
     }
-    this.cowRepository.merge(existingCow, cowData);
-    return await this.cowRepository.save(existingCow);
+    this.cows.merge(existingCow, cowData);
+    return await this.cows.save(existingCow);
   }
 
   async delete(id: string, userId: string): Promise<void> {
@@ -140,48 +186,7 @@ export class CowTypeOrmRepository implements ICowRepository {
     }
     cow.deleted = true;
     cow.syncAt = new Date();
-    await this.cowRepository.save(cow);
-  }
-
-  async transferOwnership(
-    cowId: string,
-    currentUserId: string,
-    newUserId: string,
-    reason?: string,
-  ): Promise<Cow> {
-    const queryRunner = this.dataSource.createQueryRunner();
-    await queryRunner.connect();
-    await queryRunner.startTransaction();
-
-    try {
-      const cow = await this.findByIdAndUserId(cowId, currentUserId);
-      if (!cow) {
-        throw new NotFoundException(
-          'Cow not found or you do not have permission',
-        );
-      }
-
-      // Update cow ownership
-      cow.userId = newUserId;
-      const updatedCow = await queryRunner.manager.save(cow);
-
-      // Create ownership history record
-      const history = this.historyRepository.create({
-        cowId,
-        previousUserId: currentUserId,
-        newUserId,
-        reason: reason || 'Ownership transfer',
-      });
-      await queryRunner.manager.save(history);
-
-      await queryRunner.commitTransaction();
-      return updatedCow;
-    } catch (error) {
-      await queryRunner.rollbackTransaction();
-      throw error;
-    } finally {
-      await queryRunner.release();
-    }
+    await this.cows.save(cow);
   }
 
   async addBodyConditionScore(
@@ -196,14 +201,14 @@ export class CowTypeOrmRepository implements ICowRepository {
       );
     }
 
-    const bcs = this.bcsRepository.create({
+    const bcs = this.scores.create({
       ...bcsData,
       modelScore: bcsData.score,
       scoreSource: ScoreSource.MODEL,
       recordedAt: new Date(bcsData.recordedAt),
       cowId,
     });
-    return await this.bcsRepository.save(bcs);
+    return await this.scores.save(bcs);
   }
 
   async syncBodyConditionScore(
@@ -222,12 +227,12 @@ export class CowTypeOrmRepository implements ICowRepository {
     let existing: BodyConditionScore | null = null;
 
     if (bcsData.id) {
-      existing = await this.bcsRepository.findOne({
+      existing = await this.scores.findOne({
         where: { id: bcsData.id },
         relations: ['cow'],
       });
     } else if (bcsData.clientId) {
-      existing = await this.bcsRepository.findOne({
+      existing = await this.scores.findOne({
         where: { clientId: bcsData.clientId },
         relations: ['cow'],
       });
@@ -243,6 +248,9 @@ export class CowTypeOrmRepository implements ICowRepository {
         ? new Date(bcsData.recordedAt)
         : existing.recordedAt;
       existing.observation = bcsData.observation ?? existing.observation;
+      if (bcsData.location !== undefined) {
+        existing.location = bcsData.location;
+      }
       existing.cowId = cowId;
       existing.deleted = false;
       existing.syncAt = new Date();
@@ -251,7 +259,7 @@ export class CowTypeOrmRepository implements ICowRepository {
         existing,
         this.resolveSyncedImage(userId, bcsData, existing),
       );
-      return { bcs: await this.bcsRepository.save(existing), created: false };
+      return { bcs: await this.scores.save(existing), created: false };
     }
 
     const modelScore = bcsData.modelScore ?? bcsData.score;
@@ -273,7 +281,7 @@ export class CowTypeOrmRepository implements ICowRepository {
     }
 
     const image = this.resolveSyncedImage(userId, bcsData, null);
-    const bcs = this.bcsRepository.create({
+    const bcs = this.scores.create({
       id: bcsData.id,
       cowId,
       score: modelScore,
@@ -283,6 +291,7 @@ export class CowTypeOrmRepository implements ICowRepository {
         ? new Date(bcsData.recordedAt)
         : new Date(),
       observation: bcsData.observation,
+      location: bcsData.location ?? null,
       deleted: false,
       syncAt: new Date(),
       imageUrl: image.imageUrl ?? null,
@@ -290,7 +299,7 @@ export class CowTypeOrmRepository implements ICowRepository {
       clientId: bcsData.clientId ?? null,
     });
     this.applySyncedProvenance(bcs, bcsData, userId);
-    return { bcs: await this.bcsRepository.save(bcs), created: true };
+    return { bcs: await this.scores.save(bcs), created: true };
   }
 
   /**
@@ -380,14 +389,14 @@ export class CowTypeOrmRepository implements ICowRepository {
       );
     }
 
-    return await this.bcsRepository.find({
+    return await this.scores.find({
       where: { cowId, deleted: false },
       order: { recordedAt: 'DESC' },
     });
   }
 
   async deleteBcs(bcsId: string, userId: string): Promise<void> {
-    const bcs = await this.bcsRepository.findOne({
+    const bcs = await this.scores.findOne({
       where: { id: bcsId },
       relations: ['cow'],
     });
@@ -404,7 +413,7 @@ export class CowTypeOrmRepository implements ICowRepository {
 
     bcs.deleted = true;
     bcs.syncAt = new Date();
-    await this.bcsRepository.save(bcs);
+    await this.scores.save(bcs);
   }
 
   async overrideBcs(
@@ -415,7 +424,7 @@ export class CowTypeOrmRepository implements ICowRepository {
   ): Promise<BodyConditionScore> {
     const bcs = await this.findOwnedBcs(bcsId, userId);
     applyProducerOverride(bcs, { score, reason, userId, at: new Date() });
-    return this.bcsRepository.save(bcs);
+    return this.scores.save(bcs);
   }
 
   async revertBcsOverride(
@@ -424,7 +433,7 @@ export class CowTypeOrmRepository implements ICowRepository {
   ): Promise<BodyConditionScore> {
     const bcs = await this.findOwnedBcs(bcsId, userId);
     revertToModelScore(bcs, new Date());
-    return this.bcsRepository.save(bcs);
+    return this.scores.save(bcs);
   }
 
   async applyProfessionalRecommendation(
@@ -440,14 +449,14 @@ export class CowTypeOrmRepository implements ICowRepository {
       reviewId,
       at: new Date(),
     });
-    return this.bcsRepository.save(bcs);
+    return this.scores.save(bcs);
   }
 
   private async findOwnedBcs(
     bcsId: string,
     userId: string,
   ): Promise<BodyConditionScore> {
-    const bcs = await this.bcsRepository.findOne({
+    const bcs = await this.scores.findOne({
       where: { id: bcsId, deleted: false },
       relations: ['cow'],
     });
@@ -458,7 +467,7 @@ export class CowTypeOrmRepository implements ICowRepository {
   }
 
   async findOwnershipHistory(cowId: string): Promise<CowOwnershipHistory[]> {
-    return await this.historyRepository.find({
+    return await this.history.find({
       where: { cowId },
       order: { transferredAt: 'DESC' },
     });
