@@ -24,7 +24,10 @@ type UserServiceMock = jest.Mocked<
   >
 >;
 type RefreshTokenServiceMock = jest.Mocked<
-  Pick<RefreshTokenService, 'issue' | 'rotate' | 'revokeAllForUser'>
+  Pick<
+    RefreshTokenService,
+    'issue' | 'rotate' | 'revokeAllForUser' | 'revokeFamilyOfToken'
+  >
 >;
 type JwtServiceMock = jest.Mocked<Pick<JwtService, 'sign' | 'decode'>>;
 
@@ -69,6 +72,7 @@ describe('AuthService', () => {
       issue: jest.fn(),
       rotate: jest.fn(),
       revokeAllForUser: jest.fn(),
+      revokeFamilyOfToken: jest.fn(),
     };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -267,4 +271,19 @@ describe('AuthService', () => {
       );
     },
   );
+
+  it('logs out with only a refresh token and rejects unknown ones', async () => {
+    refreshTokens.revokeFamilyOfToken.mockResolvedValueOnce(true);
+    await expect(
+      service.logoutWithRefreshToken('fake-refresh'),
+    ).resolves.toBeUndefined();
+
+    refreshTokens.revokeFamilyOfToken.mockResolvedValueOnce(false);
+    await expect(
+      service.logoutWithRefreshToken('fake-unknown'),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(service.logoutWithRefreshToken(null)).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+  });
 });

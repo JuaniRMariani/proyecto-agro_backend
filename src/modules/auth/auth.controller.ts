@@ -12,7 +12,6 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request as ExpressRequest, Response } from 'express';
-import { AuthGuard } from '@nestjs/passport';
 import { ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedRequest } from '../../common/auth/authenticated-request.interface';
 import { ResponseMessage } from '../../common/decorators/response-message.decorator';
@@ -29,6 +28,7 @@ import { RequestPasswordResetDto } from './password-reset/dto/request-password-r
 import { VerifyPasswordResetDto } from './password-reset/dto/verify-password-reset.dto';
 import { PasswordResetService } from './password-reset/password-reset.service';
 import { Throttle } from '@nestjs/throttler';
+import { OptionalJwtAuthGuard } from '../../common/auth/optional-jwt-auth.guard';
 import { SkipCookieCsrf } from '../../common/auth/cookie-csrf.guard';
 import {
   CLIENT_HEADER,
@@ -110,17 +110,28 @@ export class AuthController {
   }
 
   @ResponseMessage('Usuario deslogeado exitosamente')
-  @UseGuards(AuthGuard('jwt'))
+  @UseGuards(OptionalJwtAuthGuard)
   @Post('logout')
   @ApiOkResponse({
     schema: { example: { message: 'Usuario deslogeado exitosamente' } },
+    description:
+      'Needs a valid access token (Bearer or `odc_at`) or, for web sessions, just a valid `odc_rt` cookie. Clears both cookies.',
   })
   async logout(
-    @Request() request: AuthenticatedRequest,
+    @Request() request: Partial<AuthenticatedRequest>,
     @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
-    await this.authService.logout(request.user.userId);
-    this.sessionCookies.clear(response);
+    try {
+      if (request.user) {
+        await this.authService.logout(request.user.userId);
+      } else {
+        await this.authService.logoutWithRefreshToken(
+          readCookie(request.headers?.cookie, REFRESH_COOKIE_NAME),
+        );
+      }
+    } finally {
+      this.sessionCookies.clear(response);
+    }
   }
 
   @ResponseMessage(

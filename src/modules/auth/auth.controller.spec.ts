@@ -14,7 +14,12 @@ import { SessionCookiesService } from './session/session-cookies.service';
 type AuthServiceMock = jest.Mocked<
   Pick<
     AuthService,
-    'login' | 'register' | 'logout' | 'startWebSession' | 'refreshWebSession'
+    | 'login'
+    | 'register'
+    | 'logout'
+    | 'logoutWithRefreshToken'
+    | 'startWebSession'
+    | 'refreshWebSession'
   >
 >;
 type PasswordResetServiceMock = jest.Mocked<
@@ -51,6 +56,7 @@ describe('AuthController', () => {
       login: jest.fn(),
       register: jest.fn(),
       logout: jest.fn(),
+      logoutWithRefreshToken: jest.fn(),
       startWebSession: jest.fn(),
       refreshWebSession: jest.fn(),
     };

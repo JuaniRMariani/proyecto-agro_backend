@@ -17,3 +17,6 @@ export const WEB_CLIENT = 'web';
 /** Required on state-changing requests authenticated only by cookies. */
 export const CSRF_HEADER = 'x-requested-with';
 export const CSRF_HEADER_VALUE = 'XMLHttpRequest';
+
+/** A just-rotated refresh token may be replayed within this window (two tabs). */
+export const REFRESH_REUSE_GRACE_MS = 30_000;

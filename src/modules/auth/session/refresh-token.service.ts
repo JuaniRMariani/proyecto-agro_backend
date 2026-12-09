@@ -2,7 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { createHash, randomBytes, randomUUID } from 'crypto';
 import { DataSource, IsNull, LessThan } from 'typeorm';
 import { User } from '../../user/user.entity';
-import { REFRESH_TOKEN_TTL_SECONDS } from '../auth.constants';
+import {
+  REFRESH_REUSE_GRACE_MS,
+  REFRESH_TOKEN_TTL_SECONDS,
+} from '../auth.constants';
 import { RefreshToken } from './refresh-token.entity';
 
 export interface IssuedRefreshToken {
@@ -60,7 +63,13 @@ export class RefreshTokenService {
         return { kind: 'invalid' } as const;
       }
       const now = new Date();
-      if (current.revokedAt) {
+      // A token rotated moments ago may legitimately be presented again by a
+      // second tab that had not yet received the new cookies.
+      const withinGrace =
+        current.revokedAt !== null &&
+        current.replacedById !== null &&
+        now.getTime() - current.revokedAt.getTime() < REFRESH_REUSE_GRACE_MS;
+      if (current.revokedAt && !withinGrace) {
         // Reuse: either an attacker or a stale client replayed a spent token.
         await this.revokeFamilyIn(manager, current.familyId, now);
         return { kind: 'invalid' } as const;
@@ -80,9 +89,13 @@ export class RefreshTokenService {
         familyId: current.familyId,
         tokenVersion: current.tokenVersion,
       });
-      current.revokedAt = now;
-      current.replacedById = refresh.id;
-      await manager.save(current);
+      if (!withinGrace) {
+        // Within the grace window the older sibling is left untouched and
+        // simply expires with its own lifetime.
+        current.revokedAt = now;
+        current.replacedById = refresh.id;
+        await manager.save(current);
+      }
       return {
         kind: 'rotated',
         userId: user.id,
@@ -92,6 +105,20 @@ export class RefreshTokenService {
         refresh: { token: refresh.token, expiresAt: refresh.expiresAt },
       } as const;
     });
+  }
+
+  /** Revokes the whole family of a presented token. False if unknown. */
+  async revokeFamilyOfToken(presentedToken: string): Promise<boolean> {
+    const row = await this.dataSource.manager.findOneBy(RefreshToken, {
+      tokenHash: hashRefreshToken(presentedToken),
+    });
+    if (!row) return false;
+    await this.revokeFamilyIn(
+      this.dataSource.manager,
+      row.familyId,
+      new Date(),
+    );
+    return true;
   }
 
   /** Revokes every refresh token of the user (logout, password change). */

@@ -1,5 +1,6 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
+import { DataSource } from 'typeorm';
 import { createTestApp, registerUser, type TestUser } from './helpers/app';
 
 const XHR = { 'X-Requested-With': 'XMLHttpRequest' };
@@ -127,7 +128,27 @@ describe('Web cookie session (e2e)', () => {
       .set('Cookie', cookieHeader(second))
       .expect(200);
 
-    // Replaying the spent token is theft: rejected, cookies cleared...
+    // A second tab replaying the token right away is tolerated (grace
+    // window): it gets a sibling pair in the same family, nobody is logged out.
+    const sibling = await request(app.getHttpServer())
+      .post('/api/auth/refresh')
+      .set('Cookie', `odc_rt=${firstRefresh}`)
+      .set(XHR)
+      .expect(200);
+    const siblingRefresh = cookieValue(setCookies(sibling), 'odc_rt');
+    expect(siblingRefresh).not.toBe(secondRefresh);
+    await request(app.getHttpServer())
+      .post('/api/auth/refresh')
+      .set('Cookie', `odc_rt=${secondRefresh}`)
+      .set(XHR)
+      .expect(200);
+
+    // Once the grace window has passed, replaying the spent token is theft.
+    await app
+      .get(DataSource)
+      .query(
+        `UPDATE "refresh_tokens" SET "revokedAt" = now() - interval '60 seconds' WHERE "revokedAt" IS NOT NULL`,
+      );
     const replay = await request(app.getHttpServer())
       .post('/api/auth/refresh')
       .set('Cookie', `odc_rt=${firstRefresh}`)
@@ -135,10 +156,10 @@ describe('Web cookie session (e2e)', () => {
       .expect(401);
     expect(setCookies(replay).join('|')).toContain('odc_rt=;');
 
-    // ...and the legitimate successor is revoked with the family.
+    // ...and the whole family is revoked, siblings included.
     await request(app.getHttpServer())
       .post('/api/auth/refresh')
-      .set('Cookie', `odc_rt=${secondRefresh}`)
+      .set('Cookie', `odc_rt=${siblingRefresh}`)
       .set(XHR)
       .expect(401);
   });
@@ -181,6 +202,34 @@ describe('Web cookie session (e2e)', () => {
     await request(app.getHttpServer())
       .get('/api/user/me')
       .set('Cookie', cookie)
+      .expect(401);
+  });
+
+  it('logs out with only the odc_rt cookie (access cookie missing or expired)', async () => {
+    const cookies = setCookies(await webLogin().expect(201));
+    const refreshOnly = `odc_rt=${cookieValue(cookies, 'odc_rt')}`;
+
+    await request(app.getHttpServer())
+      .post('/api/auth/logout')
+      .set('Cookie', refreshOnly)
+      .expect(403);
+
+    const logout = await request(app.getHttpServer())
+      .post('/api/auth/logout')
+      .set('Cookie', refreshOnly)
+      .set(XHR)
+      .expect(201);
+    expect(setCookies(logout).join('|')).toContain('odc_rt=;');
+
+    await request(app.getHttpServer())
+      .post('/api/auth/refresh')
+      .set('Cookie', refreshOnly)
+      .set(XHR)
+      .expect(401);
+    await request(app.getHttpServer())
+      .post('/api/auth/logout')
+      .set('Cookie', 'odc_rt=fake-unknown')
+      .set(XHR)
       .expect(401);
   });
 

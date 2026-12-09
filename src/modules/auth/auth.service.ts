@@ -96,6 +96,16 @@ export class AuthService {
     };
   }
 
+  /** Logout of a cookie session whose access token is gone or expired. */
+  async logoutWithRefreshToken(presentedToken: string | null): Promise<void> {
+    const revoked = presentedToken
+      ? await this.refreshTokenService.revokeFamilyOfToken(presentedToken)
+      : false;
+    if (!revoked) {
+      throw new UnauthorizedException('Sesión inválida o expirada');
+    }
+  }
+
   async logout(userId: string): Promise<void> {
     await this.userService.revokeSessions(userId);
     await this.refreshTokenService.revokeAllForUser(userId);
