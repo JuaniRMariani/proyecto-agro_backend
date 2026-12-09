@@ -7,9 +7,15 @@ import { AuthService } from './auth.service';
 import { PasswordResetRequestResponseDto } from './password-reset/dto/password-reset-response.dto';
 import { PasswordResetVerifyResponseDto } from './password-reset/dto/password-reset-response.dto';
 import { PasswordResetService } from './password-reset/password-reset.service';
+import { UnauthorizedException } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { SessionCookiesService } from './session/session-cookies.service';
 
 type AuthServiceMock = jest.Mocked<
-  Pick<AuthService, 'login' | 'register' | 'logout'>
+  Pick<
+    AuthService,
+    'login' | 'register' | 'logout' | 'startWebSession' | 'refreshWebSession'
+  >
 >;
 type PasswordResetServiceMock = jest.Mocked<
   Pick<PasswordResetService, 'requestReset' | 'verifyReset' | 'confirmReset'>
@@ -37,13 +43,18 @@ describe('AuthController', () => {
   let controller: AuthController;
   let authService: AuthServiceMock;
   let passwordResetService: PasswordResetServiceMock;
+  let sessionCookies: jest.Mocked<Pick<SessionCookiesService, 'set' | 'clear'>>;
+  const response = {} as Response;
 
   beforeEach(async () => {
     authService = {
       login: jest.fn(),
       register: jest.fn(),
       logout: jest.fn(),
+      startWebSession: jest.fn(),
+      refreshWebSession: jest.fn(),
     };
+    sessionCookies = { set: jest.fn(), clear: jest.fn() };
     passwordResetService = {
       requestReset: jest.fn(),
       verifyReset: jest.fn(),
@@ -54,6 +65,7 @@ describe('AuthController', () => {
       providers: [
         { provide: AuthService, useValue: authService },
         { provide: PasswordResetService, useValue: passwordResetService },
+        { provide: SessionCookiesService, useValue: sessionCookies },
       ],
     }).compile();
     controller = module.get(AuthController);
@@ -64,7 +76,11 @@ describe('AuthController', () => {
     authService.register.mockResolvedValue(authResponse);
 
     await expect(
-      controller.login({ email: 't@example.com', password: 'pass' }),
+      controller.login(
+        { email: 't@example.com', password: 'pass' },
+        undefined,
+        response,
+      ),
     ).resolves.toEqual(authResponse);
     await expect(
       controller.register({
@@ -77,10 +93,58 @@ describe('AuthController', () => {
   });
 
   it('delegates logout for the authenticated user', async () => {
-    await controller.logout(request);
+    await controller.logout(request, response);
     expect(authService.logout.mock.calls).toContainEqual([
       authResponse.user.id,
     ]);
+    expect(sessionCookies.clear.mock.calls).toEqual([[response]]);
+  });
+
+  it('only sets cookies on login when the client is web', async () => {
+    authService.login.mockResolvedValue(authResponse);
+    authService.startWebSession.mockResolvedValue({
+      token: 'fake-refresh',
+      expiresAt: new Date(),
+    });
+    const credentials = { email: 't@example.com', password: 'pass' };
+
+    await controller.login(credentials, 'android', response);
+    expect(sessionCookies.set.mock.calls).toHaveLength(0);
+
+    await expect(
+      controller.login(credentials, 'Web', response),
+    ).resolves.toEqual(authResponse);
+    expect(sessionCookies.set.mock.calls).toEqual([
+      [response, 'token', 'fake-refresh'],
+    ]);
+  });
+
+  it('refreshes from the odc_rt cookie and clears cookies when it is invalid', async () => {
+    const cookieRequest = {
+      headers: { cookie: 'odc_rt=fake-refresh' },
+    } as Request;
+    authService.refreshWebSession.mockResolvedValueOnce({
+      accessToken: 'fake-access',
+      refresh: { token: 'fake-next', expiresAt: new Date() },
+    });
+
+    await expect(controller.refresh(cookieRequest, response)).resolves.toEqual({
+      success: true,
+    });
+    expect(authService.refreshWebSession.mock.calls[0]).toEqual([
+      'fake-refresh',
+    ]);
+    expect(sessionCookies.set.mock.calls).toEqual([
+      [response, 'fake-access', 'fake-next'],
+    ]);
+
+    authService.refreshWebSession.mockRejectedValueOnce(
+      new UnauthorizedException(),
+    );
+    await expect(
+      controller.refresh(cookieRequest, response),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(sessionCookies.clear.mock.calls).toEqual([[response]]);
   });
 
   it('exposes the three-step password reset contract', async () => {

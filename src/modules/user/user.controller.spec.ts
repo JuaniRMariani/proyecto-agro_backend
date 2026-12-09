@@ -4,6 +4,7 @@ import type { AuthenticatedRequest } from '../../common/auth/authenticated-reque
 import { AccountRole } from './account-role.enum';
 import { UserController } from './user.controller';
 import { UserService } from './user.service';
+import { UserDataExportService } from './data-export/user-data-export.service';
 import { AccountDeletionService } from './account-deletion/account-deletion.service';
 import { ProfessionalVerificationService } from './professional-verification/professional-verification.service';
 
@@ -44,6 +45,7 @@ describe('UserController', () => {
       providers: [
         { provide: UserService, useValue: userService },
         { provide: AccountDeletionService, useValue: accountDeletionService },
+        { provide: UserDataExportService, useValue: {} },
         {
           provide: ProfessionalVerificationService,
           useValue: verificationService,

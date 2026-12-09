@@ -35,7 +35,12 @@ export function buildCorsOptions(allowedOrigins: string[]): CorsOptions {
       callback(null, !origin || allowlist.has(origin));
     },
     credentials: true,
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-Client',
+      'X-Requested-With',
+    ],
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   };
 }
