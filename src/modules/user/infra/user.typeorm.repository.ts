@@ -40,10 +40,6 @@ export class UserTypeOrmRepository implements IUserRepository {
     });
   }
 
-  async delete(id: string): Promise<void> {
-    await this.typeOrmRepo.delete(id);
-  }
-
   async findByEmail(email: string): Promise<User | null> {
     return await this.typeOrmRepo.findOneBy({ email });
   }
@@ -58,5 +54,9 @@ export class UserTypeOrmRepository implements IUserRepository {
 
   async changePassword(id: string, newPassword: string): Promise<void> {
     await this.update(id, { password: newPassword });
+  }
+
+  async incrementTokenVersion(id: string): Promise<void> {
+    await this.typeOrmRepo.increment({ id }, 'tokenVersion', 1);
   }
 }

@@ -56,8 +56,7 @@ export class AuthController {
     schema: { example: { message: 'Usuario deslogeado exitosamente' } },
   })
   logout(@Request() request: AuthenticatedRequest): Promise<void> {
-    const token = request.headers.authorization?.split(' ')[1];
-    return this.authService.logout(token);
+    return this.authService.logout(request.user.userId);
   }
 
   @ResponseMessage(

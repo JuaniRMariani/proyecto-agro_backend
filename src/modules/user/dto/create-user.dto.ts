@@ -19,8 +19,8 @@ import {
 export class CreateUserDto {
   @ApiProperty({ example: 'user@example.com' })
   @Transform(normalizeEmailTransform)
-  @IsEmail({}, { message: 'El correo electrÃ³nico no es vÃ¡lido' })
-  @IsNotEmpty({ message: 'El correo electrÃ³nico es obligatorio' })
+  @IsEmail({}, { message: 'El correo electrónico no es válido' })
+  @IsNotEmpty({ message: 'El correo electrónico es obligatorio' })
   email: string;
 
   @ApiProperty({ example: 'Juan Perez' })
@@ -33,30 +33,32 @@ export class CreateUserDto {
   fullName: string;
 
   @ApiPropertyOptional({
-    enum: AccountRole,
+    enum: [AccountRole.PRODUCER],
     default: AccountRole.PRODUCER,
     example: AccountRole.PRODUCER,
+    description:
+      'Solo se acepta producer. Los roles profesionales requieren verificación manual (POST /user/me/professional-verification).',
   })
   @IsOptional()
   @IsEnum(AccountRole, { message: 'El rol de cuenta no es válido' })
   role?: AccountRole;
 
   @ApiProperty({ example: 'StrongPass123' })
-  @IsString({ message: 'La contraseÃ±a debe ser una cadena de texto' })
-  @MinLength(6, { message: 'La contraseÃ±a debe tener al menos 6 caracteres' })
-  @IsNotEmpty({ message: 'La contraseÃ±a es obligatoria' })
+  @IsString({ message: 'La contraseña debe ser una cadena de texto' })
+  @MinLength(6, { message: 'La contraseña debe tener al menos 6 caracteres' })
+  @IsNotEmpty({ message: 'La contraseña es obligatoria' })
   @MaxBcryptPasswordBytes()
   password: string;
 
   @ApiProperty({ example: 'StrongPass123' })
   @IsString({
-    message: 'La confirmaciÃ³n de la contraseÃ±a debe ser una cadena de texto',
+    message: 'La confirmación de la contraseña debe ser una cadena de texto',
   })
   @MinLength(6, {
     message:
-      'La confirmaciÃ³n de la contraseÃ±a debe tener al menos 6 caracteres',
+      'La confirmación de la contraseña debe tener al menos 6 caracteres',
   })
-  @IsNotEmpty({ message: 'La confirmaciÃ³n de la contraseÃ±a es obligatoria' })
+  @IsNotEmpty({ message: 'La confirmación de la contraseña es obligatoria' })
   @MaxBcryptPasswordBytes()
   passwordConfirmation?: string;
 }

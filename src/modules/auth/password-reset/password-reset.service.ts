@@ -40,18 +40,9 @@ export class PasswordResetService {
     private readonly emailService: EmailService,
     configService: ConfigService,
   ) {
-    const passwordResetSecret = configService.get<string>(
-      'PASSWORD_RESET_SECRET',
-    );
-    const jwtSecret = configService.get<string>('JWT_SECRET');
-    const secret = passwordResetSecret ?? jwtSecret;
+    const secret = configService.get<string>('PASSWORD_RESET_SECRET');
     if (!secret) {
-      throw new Error('PASSWORD_RESET_SECRET or JWT_SECRET is required');
-    }
-    if (!passwordResetSecret) {
-      this.logger.warn(
-        'PASSWORD_RESET_SECRET is not configured; using JWT_SECRET for compatibility',
-      );
+      throw new Error('PASSWORD_RESET_SECRET is required');
     }
     this.secret = secret;
   }
@@ -101,7 +92,7 @@ export class PasswordResetService {
       now,
     });
     if (result.kind === 'invalid') {
-      throw new BadRequestException('Solicitud o cÃ³digo invÃ¡lido');
+      throw new BadRequestException('Solicitud o código inválido');
     }
     return new PasswordResetVerifyResponseDto(resetToken);
   }
@@ -109,7 +100,7 @@ export class PasswordResetService {
   async confirmReset(dto: ConfirmPasswordResetDto): Promise<void> {
     assertBcryptPasswordLength(dto.password);
     if (dto.password !== dto.passwordConfirmation) {
-      throw new BadRequestException('Las contraseÃ±as no coinciden');
+      throw new BadRequestException('Las contraseñas no coinciden');
     }
     const consumed = await this.repository.consumeAndChangePassword({
       challengeId: dto.requestId,
@@ -122,7 +113,7 @@ export class PasswordResetService {
       now: new Date(),
     });
     if (!consumed) {
-      throw new BadRequestException('Solicitud de cambio invÃ¡lida o expirada');
+      throw new BadRequestException('Solicitud de cambio inválida o expirada');
     }
   }
 

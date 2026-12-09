@@ -7,8 +7,8 @@ export interface IUserRepository {
   findById(id: string): Promise<User | null>;
   create(user: Partial<CreateUserDto>): Promise<User>;
   update(id: string, user: Partial<UpdateUserDto>): Promise<User>;
-  delete(id: string): Promise<void>;
   findByEmail(email: string): Promise<User | null>;
   findByEmailWithPassword(email: string): Promise<User | null>;
   changePassword(id: string, newPassword: string): Promise<void>;
+  incrementTokenVersion(id: string): Promise<void>;
 }

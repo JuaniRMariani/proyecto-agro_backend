@@ -54,6 +54,10 @@ describe('ImageController', () => {
       folder: 'analysis',
       publicId: 'analysis_score-456',
       uploadUrl: 'https://api.cloudinary.com/v1_1/test-cloud/image/upload',
+      overwrite: false,
+      allowedFormats: 'jpg,jpeg,png,webp',
+      maxFileSizeBytes: 10485760,
+      uploadParams: {},
     };
 
     it('should generate signature successfully', async () => {

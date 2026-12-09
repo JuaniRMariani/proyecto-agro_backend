@@ -4,10 +4,10 @@ import { MaxBcryptPasswordBytes } from '../../../../common/validation/password-b
 
 export class ConfirmPasswordResetDto {
   @ApiProperty({ format: 'uuid' })
-  @IsUUID('4', { message: 'RequestId debe ser un UUID vÃ¡lido' })
+  @IsUUID('4', { message: 'RequestId debe ser un UUID válido' })
   requestId: string;
 
-  @ApiProperty({ description: 'Token opaco entregado al verificar el cÃ³digo' })
+  @ApiProperty({ description: 'Token opaco entregado al verificar el código' })
   @IsString()
   @IsNotEmpty()
   resetToken: string;

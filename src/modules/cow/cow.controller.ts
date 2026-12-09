@@ -20,7 +20,7 @@ import { CreateCowDto } from './dto/create-cow.dto';
 import { UpdateCowDto } from './dto/update-cow.dto';
 import { CreateBodyConditionScoreDto } from './dto/create-body-condition-score.dto';
 import { TransferCowOwnershipDto } from './dto/transfer-cow-ownership.dto';
-import { ResponseMessage } from 'src/common/decorators/response-message.decorator';
+import { ResponseMessage } from '../../common/decorators/response-message.decorator';
 import { SynchronizeDto } from './dto/synchronize.dto';
 import { SynchronizeResponseDto } from './dto/synchronize-response.dto';
 import {

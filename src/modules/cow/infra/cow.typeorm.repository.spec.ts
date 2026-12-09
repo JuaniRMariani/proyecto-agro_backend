@@ -5,6 +5,8 @@ import { Cow } from '../cow.entity';
 import { CowOwnershipHistory } from '../cow-ownership-history.entity';
 import { ScoreSource } from '../score-source.enum';
 import { CowTypeOrmRepository } from './cow.typeorm.repository';
+import type { ConfigService } from '@nestjs/config';
+import { CloudinaryImagePolicy } from '../../image/cloudinary-image.policy';
 
 describe('CowTypeOrmRepository BCS ownership', () => {
   const ownerId = '11111111-1111-4111-8111-111111111111';
@@ -35,12 +37,16 @@ describe('CowTypeOrmRepository BCS ownership', () => {
     } as unknown as Repository<BodyConditionScore>;
     const historyRepository = {} as Repository<CowOwnershipHistory>;
     const dataSource = {} as DataSource;
+    const imagePolicy = new CloudinaryImagePolicy({
+      get: () => 'test-cloud',
+    } as unknown as ConfigService);
 
     repository = new CowTypeOrmRepository(
       cowRepository,
       bcsRepository,
       historyRepository,
       dataSource,
+      imagePolicy,
     );
   });
 
@@ -175,5 +181,94 @@ describe('CowTypeOrmRepository BCS ownership', () => {
     expect(result.bcs.score).toBe('3.0-3.7');
     expect(result.bcs.overriddenByUserId).toBe(ownerId);
     expect(result.bcs.appliedReviewId).toBeNull();
+  });
+
+  describe('synced image references', () => {
+    const cowId = '44444444-4444-4444-8444-444444444444';
+    const clientId = '55555555-5555-4555-8555-555555555555';
+    const ownPublicId = `users/${ownerId}/analysis/analysis_${clientId}`;
+    const ownUrl = `https://res.cloudinary.com/test-cloud/image/upload/v1/${ownPublicId}.jpg`;
+
+    function existingScore(image: {
+      imageUrl: string | null;
+      imagePublicId: string | null;
+    }): BodyConditionScore {
+      const cow = new Cow();
+      cow.id = cowId;
+      cow.userId = ownerId;
+      findOwnedCow.mockResolvedValue(cow);
+      const bcs = Object.assign(new BodyConditionScore(), {
+        id: bcsId,
+        clientId,
+        cow,
+        modelScore: '2.2-2.9',
+        score: '2.2-2.9',
+        scoreSource: ScoreSource.MODEL,
+        recordedAt: new Date(),
+        ...image,
+      });
+      findOne.mockResolvedValue(bcs);
+      save.mockImplementation((record: BodyConditionScore) => record);
+      return bcs;
+    }
+
+    it('stores images uploaded to the user folder', async () => {
+      existingScore({ imageUrl: null, imagePublicId: null });
+      const result = await repository.syncBodyConditionScore(cowId, ownerId, {
+        cowTagNumber: '530',
+        clientId,
+        imageUrl: ownUrl,
+        imagePublicId: ownPublicId,
+      });
+      expect(result.bcs.imageUrl).toBe(ownUrl);
+      expect(result.bcs.imagePublicId).toBe(ownPublicId);
+    });
+
+    it('ignores images from another user folder or cloud', async () => {
+      existingScore({ imageUrl: null, imagePublicId: null });
+      const foreignId = `users/${otherUserId}/analysis/analysis_x`;
+      const result = await repository.syncBodyConditionScore(cowId, ownerId, {
+        cowTagNumber: '530',
+        clientId,
+        imageUrl: `https://res.cloudinary.com/evil/image/upload/${foreignId}.jpg`,
+        imagePublicId: foreignId,
+      });
+      expect(result.bcs.imageUrl).toBeNull();
+      expect(result.bcs.imagePublicId).toBeNull();
+    });
+
+    it('keeps legacy images that were already stored', async () => {
+      const legacy = {
+        imageUrl:
+          'https://res.cloudinary.com/test-cloud/image/upload/v1/analysis/analysis_x.jpg',
+        imagePublicId: 'analysis/analysis_x',
+      };
+      existingScore(legacy);
+      const result = await repository.syncBodyConditionScore(cowId, ownerId, {
+        cowTagNumber: '530',
+        clientId,
+        ...legacy,
+      });
+      expect(result.bcs.imageUrl).toBe(legacy.imageUrl);
+      expect(result.bcs.imagePublicId).toBe(legacy.imagePublicId);
+    });
+
+    it('ignores foreign images on newly created scores', async () => {
+      const cow = new Cow();
+      cow.id = cowId;
+      cow.userId = ownerId;
+      findOwnedCow.mockResolvedValue(cow);
+      findOne.mockResolvedValue(null);
+      save.mockImplementation((record: BodyConditionScore) => record);
+
+      const result = await repository.syncBodyConditionScore(cowId, ownerId, {
+        cowTagNumber: '530',
+        clientId,
+        score: '2.2-2.9',
+        imagePublicId: 'analysis/analysis_x',
+      });
+      expect(result.created).toBe(true);
+      expect(result.bcs.imagePublicId).toBeNull();
+    });
   });
 });

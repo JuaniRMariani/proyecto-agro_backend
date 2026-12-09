@@ -42,10 +42,10 @@ describe('UserService', () => {
       findById: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
-      delete: jest.fn(),
       findByEmail: jest.fn(),
       findByEmailWithPassword: jest.fn(),
       changePassword: jest.fn(),
+      incrementTokenVersion: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -90,6 +90,23 @@ describe('UserService', () => {
       id: 'user-1',
       fullName: 'Test User',
       email: 'test@example.com',
+      role: AccountRole.PRODUCER,
+    });
+  });
+
+  it('always persists self-registered users as producers', async () => {
+    hashPassword.mockResolvedValue('hashed');
+    userRepository.create.mockResolvedValue(makeUser());
+
+    await service.createUser({
+      fullName: 'Vet',
+      email: 'vet@example.com',
+      password: 'plain',
+      passwordConfirmation: 'plain',
+      role: AccountRole.VETERINARIAN,
+    });
+
+    expect(userRepository.create.mock.calls[0][0]).toMatchObject({
       role: AccountRole.PRODUCER,
     });
   });
@@ -188,19 +205,6 @@ describe('UserService', () => {
     userRepository.findById.mockResolvedValue(makeUser({ tokenVersion: 4 }));
 
     await expect(service.getUserTokenVersion('user-1')).resolves.toBe(4);
-  });
-
-  it('deletes user', async () => {
-    await service.deleteUser('user-1');
-    expect(userRepository.delete.mock.calls).toContainEqual(['user-1']);
-  });
-
-  it('returns conflict when account history prevents deletion', async () => {
-    userRepository.delete.mockRejectedValue({ code: '23503' });
-
-    await expect(service.deleteUser('user-1')).rejects.toBeInstanceOf(
-      ConflictException,
-    );
   });
 
   it('returns null when getUserByEmailWithPassword does not exist', async () => {

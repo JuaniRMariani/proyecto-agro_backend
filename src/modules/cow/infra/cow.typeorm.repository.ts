@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
   ForbiddenException,
 } from '@nestjs/common';
@@ -21,9 +22,12 @@ import {
   applyProfessionalScore,
   revertToModelScore,
 } from '../bcs-score-provenance';
+import { CloudinaryImagePolicy } from '../../image/cloudinary-image.policy';
 
 @Injectable()
 export class CowTypeOrmRepository implements ICowRepository {
+  private readonly logger = new Logger(CowTypeOrmRepository.name);
+
   constructor(
     @InjectRepository(Cow)
     private readonly cowRepository: Repository<Cow>,
@@ -32,6 +36,7 @@ export class CowTypeOrmRepository implements ICowRepository {
     @InjectRepository(CowOwnershipHistory)
     private readonly historyRepository: Repository<CowOwnershipHistory>,
     private readonly dataSource: DataSource,
+    private readonly imagePolicy: CloudinaryImagePolicy,
   ) {}
 
   async findAll(): Promise<Cow[]> {
@@ -242,13 +247,10 @@ export class CowTypeOrmRepository implements ICowRepository {
       existing.deleted = false;
       existing.syncAt = new Date();
       this.applySyncedProvenance(existing, bcsData, userId);
-      // Only update imageUrl/imagePublicId if provided (not undefined)
-      if (bcsData.imageUrl !== undefined) {
-        existing.imageUrl = bcsData.imageUrl;
-      }
-      if (bcsData.imagePublicId !== undefined) {
-        existing.imagePublicId = bcsData.imagePublicId;
-      }
+      Object.assign(
+        existing,
+        this.resolveSyncedImage(userId, bcsData, existing),
+      );
       return { bcs: await this.bcsRepository.save(existing), created: false };
     }
 
@@ -261,15 +263,16 @@ export class CowTypeOrmRepository implements ICowRepository {
       !bcsData.modelScore
     ) {
       throw new BadRequestException(
-        'ModelScore es obligatorio para sincronizar una correcciÃ³n',
+        'ModelScore es obligatorio para sincronizar una corrección',
       );
     }
     if (bcsData.scoreSource === ScoreSource.PROFESSIONAL_RECOMMENDATION) {
       throw new BadRequestException(
-        'Las sugerencias profesionales sÃ³lo pueden aplicarse desde su devoluciÃ³n',
+        'Las sugerencias profesionales sólo pueden aplicarse desde su devolución',
       );
     }
 
+    const image = this.resolveSyncedImage(userId, bcsData, null);
     const bcs = this.bcsRepository.create({
       id: bcsData.id,
       cowId,
@@ -282,12 +285,49 @@ export class CowTypeOrmRepository implements ICowRepository {
       observation: bcsData.observation,
       deleted: false,
       syncAt: new Date(),
-      imageUrl: bcsData.imageUrl ?? null,
-      imagePublicId: bcsData.imagePublicId ?? null,
+      imageUrl: image.imageUrl ?? null,
+      imagePublicId: image.imagePublicId ?? null,
       clientId: bcsData.clientId ?? null,
     });
     this.applySyncedProvenance(bcs, bcsData, userId);
     return { bcs: await this.bcsRepository.save(bcs), created: true };
+  }
+
+  /**
+   * Returns the image fields to persist. Values already stored are kept as-is
+   * (legacy uploads); new references must live in the user's Cloudinary
+   * folder, otherwise they are ignored so one bad item cannot block the batch.
+   */
+  private resolveSyncedImage(
+    userId: string,
+    data: SyncBodyConditionScoreDto,
+    existing: BodyConditionScore | null,
+  ): Pick<Partial<BodyConditionScore>, 'imageUrl' | 'imagePublicId'> {
+    if (data.imageUrl === undefined && data.imagePublicId === undefined) {
+      return {};
+    }
+    const imageUrl =
+      data.imageUrl !== undefined
+        ? data.imageUrl
+        : (existing?.imageUrl ?? null);
+    const imagePublicId =
+      data.imagePublicId !== undefined
+        ? data.imagePublicId
+        : (existing?.imagePublicId ?? null);
+    const unchanged =
+      existing !== null &&
+      imageUrl === existing.imageUrl &&
+      imagePublicId === existing.imagePublicId;
+    if (
+      unchanged ||
+      this.imagePolicy.isOwned(userId, { imageUrl, imagePublicId })
+    ) {
+      return { imageUrl, imagePublicId };
+    }
+    this.logger.warn(
+      `Ignoring image reference outside the Cloudinary folder of user ${userId}`,
+    );
+    return {};
   }
 
   private applySyncedProvenance(
@@ -306,7 +346,7 @@ export class CowTypeOrmRepository implements ICowRepository {
       const reason = data.overrideReason?.trim();
       if (!data.score || !reason) {
         throw new BadRequestException(
-          'Score y motivo son obligatorios para una correcciÃ³n',
+          'Score y motivo son obligatorios para una corrección',
         );
       }
       applyProducerOverride(bcs, {
@@ -324,7 +364,7 @@ export class CowTypeOrmRepository implements ICowRepository {
       bcs.appliedReviewId === data.appliedReviewId;
     if (!isUnchangedServerRecommendation) {
       throw new BadRequestException(
-        'Las sugerencias profesionales sÃ³lo pueden aplicarse desde su devoluciÃ³n',
+        'Las sugerencias profesionales sólo pueden aplicarse desde su devolución',
       );
     }
   }

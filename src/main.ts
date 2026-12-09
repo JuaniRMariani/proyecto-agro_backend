@@ -6,9 +6,18 @@ import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import helmet from 'helmet';
+import {
+  buildCorsOptions,
+  configureBodyParsers,
+  isSwaggerEnabled,
+  parseCorsOrigins,
+} from './common/http/security.config';
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bodyParser: false,
+  });
   const configService = app.get(ConfigService);
   const trustProxyHops = Number.parseInt(
     configService.get<string>('TRUST_PROXY_HOPS') ?? '0',
@@ -18,13 +27,21 @@ async function bootstrap() {
     throw new Error('TRUST_PROXY_HOPS must be a non-negative integer');
   }
   app.set('trust proxy', trustProxyHops);
+  configureBodyParsers(app);
   app.setGlobalPrefix('api');
-  app.enableCors({
-    origin: true,
-    credentials: true,
-    allowedHeaders: ['Content-Type', 'Authorization'],
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  const swaggerEnabled = isSwaggerEnabled({
+    NODE_ENV: configService.get<string>('NODE_ENV'),
+    SWAGGER_ENABLED: configService.get<string>('SWAGGER_ENABLED'),
   });
+  // Swagger UI loads its assets from unpkg, which the default CSP would block.
+  app.use(
+    helmet({ contentSecurityPolicy: swaggerEnabled ? false : undefined }),
+  );
+  app.enableCors(
+    buildCorsOptions(
+      parseCorsOrigins(configService.get<string>('CORS_ORIGINS')),
+    ),
+  );
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -40,8 +57,15 @@ async function bootstrap() {
   );
   app.useGlobalInterceptors(new TransformInterceptor(new Reflector()));
   app.useGlobalFilters(new HttpExceptionFilter());
+  if (swaggerEnabled) {
+    setupSwagger(app);
+  }
+  await app.listen(process.env.PORT ?? 3000);
+}
+
+function setupSwagger(app: NestExpressApplication): void {
   const config = new DocumentBuilder()
-    .setTitle('Proyecto Agro API')
+    .setTitle('Ojo de Campo API')
     .setDescription(
       'API endpoints for user auth, cow management, and synchronization.',
     )
@@ -50,7 +74,7 @@ async function bootstrap() {
     .build();
   const document = SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('api/docs', app, document, {
-    customSiteTitle: 'Proyecto Agro API Docs',
+    customSiteTitle: 'Ojo de Campo API Docs',
     customfavIcon: 'https://unpkg.com/swagger-ui-dist/favicon-16x16.png',
     customJs: [
       'https://unpkg.com/swagger-ui-dist/swagger-ui-bundle.js',
@@ -61,6 +85,6 @@ async function bootstrap() {
       persistAuthorization: true,
     },
   });
-  await app.listen(process.env.PORT ?? 3000);
 }
+
 void bootstrap();

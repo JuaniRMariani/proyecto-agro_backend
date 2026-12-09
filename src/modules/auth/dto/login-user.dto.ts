@@ -6,12 +6,12 @@ import { normalizeEmailTransform } from '../../../common/transforms/normalize-st
 export class LoginUserDto {
   @ApiProperty({ example: 'user@example.com' })
   @Transform(normalizeEmailTransform)
-  @IsEmail({}, { message: 'El correo electrÃ³nico no es vÃ¡lido' })
-  @IsNotEmpty({ message: 'El correo electrÃ³nico es obligatorio' })
+  @IsEmail({}, { message: 'El correo electrónico no es válido' })
+  @IsNotEmpty({ message: 'El correo electrónico es obligatorio' })
   email: string;
 
   @ApiProperty({ example: 'StrongPass123' })
-  @IsString({ message: 'La contraseÃ±a debe ser una cadena de texto' })
-  @IsNotEmpty({ message: 'La contraseÃ±a es obligatoria' })
+  @IsString({ message: 'La contraseña debe ser una cadena de texto' })
+  @IsNotEmpty({ message: 'La contraseña es obligatoria' })
   password: string;
 }

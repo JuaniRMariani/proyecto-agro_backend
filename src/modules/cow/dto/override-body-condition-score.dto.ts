@@ -11,6 +11,6 @@ export class OverrideBodyConditionScoreDto {
   @ApiProperty({ example: 'Corrección luego de evaluación visual en campo.' })
   @IsString()
   @IsNotEmpty()
-  @MaxLength(1000)
+  @MaxLength(300, { message: 'El motivo no puede superar los 300 caracteres' })
   reason: string;
 }

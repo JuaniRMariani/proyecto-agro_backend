@@ -45,6 +45,26 @@ export class UserService {
     return user?.tokenVersion ?? null;
   }
 
+  /** Current session state, used to validate JWTs against the database. */
+  async getAuthState(id: string): Promise<{
+    tokenVersion: number;
+    role: AccountRole;
+    email: string;
+  } | null> {
+    const user = await this.userRepository.findById(id);
+    if (!user) return null;
+    return {
+      tokenVersion: user.tokenVersion,
+      role: user.role,
+      email: user.email,
+    };
+  }
+
+  /** Invalidates every JWT previously issued to the user. */
+  async revokeSessions(id: string): Promise<void> {
+    await this.userRepository.incrementTokenVersion(id);
+  }
+
   async createUser(createUserDto: CreateUserDto): Promise<UserResponseDto> {
     assertBcryptPasswordLength(createUserDto.password);
     const hashedPassword = await bcrypt.hash(createUserDto.password, 10);
@@ -52,7 +72,9 @@ export class UserService {
       const newUser = await this.userRepository.create({
         email: createUserDto.email.trim().toLowerCase(),
         fullName: createUserDto.fullName.trim(),
-        role: createUserDto.role ?? AccountRole.PRODUCER,
+        // Self-registration always creates producers; professional roles are
+        // granted only through manual verification.
+        role: AccountRole.PRODUCER,
         password: hashedPassword,
       });
       const mappedUser = userMapperToResponseDto(newUser);
@@ -86,21 +108,6 @@ export class UserService {
       return mappedUser;
     } catch (error) {
       this.handleDbError(error);
-    }
-  }
-
-  async deleteUser(id: string): Promise<void> {
-    try {
-      await this.userRepository.delete(id);
-    } catch (error) {
-      if (hasDatabaseErrorCode(error, '23503')) {
-        throw new ConflictException(
-          'Las cuentas con historial o vÃ­nculos deben conservarse',
-        );
-      }
-      throw new InternalServerErrorException(
-        'No fue posible eliminar la cuenta',
-      );
     }
   }
 

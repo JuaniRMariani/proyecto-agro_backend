@@ -4,6 +4,8 @@ import { AddProfessionalReviews1787080001000 } from './1787080001000-AddProfessi
 import { AddBcsScoreProvenance1787080002000 } from './1787080002000-AddBcsScoreProvenance';
 import { InitialSchema1768842440975 } from './1768842440975-InitialSchema';
 import { AddPasswordResetChallenges1787080003000 } from './1787080003000-AddPasswordResetChallenges';
+import { AddProfessionalVerificationRequests1787080004000 } from './1787080004000-AddProfessionalVerificationRequests';
+import { AllowAnonymizedReviewAuthors1787080005000 } from './1787080005000-AllowAnonymizedReviewAuthors';
 
 function createQueryRunner(): {
   runner: QueryRunner;
@@ -90,5 +92,32 @@ describe('professional feature migrations', () => {
     expect(upSql).toContain('DROP COLUMN "resetPasswordToken"');
     expect(downSql).toContain('DROP TABLE "password_reset_challenges"');
     expect(downSql).toContain('DROP COLUMN "tokenVersion"');
+  });
+
+  it('adds and removes professional verification requests', async () => {
+    const migration = new AddProfessionalVerificationRequests1787080004000();
+
+    const up = (await runMigration(migration, 'up')).join('\n');
+    const down = (await runMigration(migration, 'down')).join('\n');
+
+    expect(up).toContain('CREATE TABLE "professional_verification_requests"');
+    expect(up).toContain('UNIQUE ("userId")');
+    expect(up).toContain('ON DELETE CASCADE');
+    expect(down).toContain('DROP TABLE "professional_verification_requests"');
+    expect(down).toContain(
+      'DROP TYPE "public"."professional_verification_status_enum"',
+    );
+  });
+
+  it('makes review authors nullable so deleted accounts can be anonymized', async () => {
+    const migration = new AllowAnonymizedReviewAuthors1787080005000();
+
+    const up = (await runMigration(migration, 'up')).join('\n');
+    const down = (await runMigration(migration, 'down')).join('\n');
+
+    expect(up).toContain('"authorProfessionalId" DROP NOT NULL');
+    expect(up).toContain('ON DELETE SET NULL');
+    expect(down).toContain('"authorProfessionalId" SET NOT NULL');
+    expect(down).toContain('ON DELETE RESTRICT');
   });
 });

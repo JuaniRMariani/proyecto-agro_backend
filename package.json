@@ -5,6 +5,10 @@
   "author": "",
   "private": true,
   "license": "UNLICENSED",
+  "packageManager": "pnpm@10.33.0",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "nest build",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
@@ -21,8 +25,11 @@
     "typeorm": "typeorm-ts-node-commonjs",
     "migration:generate": "typeorm-ts-node-commonjs -d typeorm-cli.config.ts migration:generate",
     "migration:run": "typeorm-ts-node-commonjs -d typeorm-cli.config.ts migration:run",
+    "migration:run:prod": "typeorm migration:run -d dist/database/data-source.js",
+    "migration:revert:prod": "typeorm migration:revert -d dist/database/data-source.js",
     "migration:revert": "typeorm-ts-node-commonjs -d typeorm-cli.config.ts migration:revert",
-    "migration:create": "typeorm-ts-node-commonjs migration:create"
+    "migration:create": "typeorm-ts-node-commonjs migration:create",
+    "professional:approve": "ts-node -r tsconfig-paths/register src/scripts/professional-approve.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.11",
@@ -40,6 +47,7 @@
     "class-validator": "^0.14.3",
     "cloudinary": "^2.9.0",
     "dotenv": "^17.2.3",
+    "helmet": "^8.3.1",
     "nodemailer": "^7.0.12",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",

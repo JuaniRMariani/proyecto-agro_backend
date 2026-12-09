@@ -4,15 +4,20 @@ import type { AuthenticatedRequest } from '../../common/auth/authenticated-reque
 import { AccountRole } from './account-role.enum';
 import { UserController } from './user.controller';
 import { UserService } from './user.service';
+import { AccountDeletionService } from './account-deletion/account-deletion.service';
+import { ProfessionalVerificationService } from './professional-verification/professional-verification.service';
 
-type UserControllerService = Pick<
-  UserService,
-  'getUserById' | 'updateUser' | 'deleteUser'
->;
+type UserControllerService = Pick<UserService, 'getUserById' | 'updateUser'>;
 
 describe('UserController', () => {
   let controller: UserController;
   let userService: jest.Mocked<UserControllerService>;
+  let accountDeletionService: jest.Mocked<
+    Pick<AccountDeletionService, 'deleteAccount'>
+  >;
+  let verificationService: jest.Mocked<
+    Pick<ProfessionalVerificationService, 'getStatus' | 'submit'>
+  >;
 
   const request: AuthenticatedRequest = {
     user: {
@@ -27,12 +32,23 @@ describe('UserController', () => {
     userService = {
       getUserById: jest.fn(),
       updateUser: jest.fn(),
-      deleteUser: jest.fn(),
+    };
+    accountDeletionService = { deleteAccount: jest.fn() };
+    verificationService = {
+      getStatus: jest.fn().mockResolvedValue({ status: 'none' }),
+      submit: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [UserController],
-      providers: [{ provide: UserService, useValue: userService }],
+      providers: [
+        { provide: UserService, useValue: userService },
+        { provide: AccountDeletionService, useValue: accountDeletionService },
+        {
+          provide: ProfessionalVerificationService,
+          useValue: verificationService,
+        },
+      ],
     }).compile();
 
     controller = module.get<UserController>(UserController);
@@ -47,8 +63,34 @@ describe('UserController', () => {
     };
     userService.getUserById.mockResolvedValue(profile);
 
-    await expect(controller.getProfile(request)).resolves.toEqual(profile);
+    await expect(controller.getProfile(request)).resolves.toEqual({
+      ...profile,
+      professionalVerification: { status: 'none' },
+    });
+    await expect(controller.getMe(request)).resolves.toEqual({
+      ...profile,
+      professionalVerification: { status: 'none' },
+    });
     expect(userService.getUserById).toHaveBeenCalledWith(request.user.userId);
+  });
+
+  it('submits professional verification for the authenticated user', async () => {
+    verificationService.submit.mockResolvedValue({
+      status: 'pending',
+      role: AccountRole.VETERINARIAN,
+    });
+    const body = {
+      role: AccountRole.VETERINARIAN as const,
+      licenseNumber: 'MP-1',
+    };
+
+    await expect(
+      controller.requestProfessionalVerification(request, body),
+    ).resolves.toEqual({ status: 'pending', role: AccountRole.VETERINARIAN });
+    expect(verificationService.submit).toHaveBeenCalledWith(
+      request.user.userId,
+      body,
+    );
   });
 
   it('keeps the legacy id route restricted to self', async () => {
@@ -75,16 +117,11 @@ describe('UserController', () => {
     });
   });
 
-  it('deletes only the authenticated user', async () => {
-    await controller.deleteUser(request.user.userId, request);
+  it('deletes only the authenticated account', async () => {
+    await controller.deleteMe(request);
 
-    expect(userService.deleteUser).toHaveBeenCalledWith(request.user.userId);
-  });
-
-  it('rejects deletion of another user', () => {
-    expect(() =>
-      controller.deleteUser('22222222-2222-4222-8222-222222222222', request),
-    ).toThrow(NotFoundException);
-    expect(userService.deleteUser).not.toHaveBeenCalled();
+    expect(accountDeletionService.deleteAccount).toHaveBeenCalledWith(
+      request.user.userId,
+    );
   });
 });

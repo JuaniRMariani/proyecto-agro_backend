@@ -4,11 +4,12 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ImageController } from './image.controller';
 import { ImageService } from './image.service';
 import { BodyConditionScore } from '../cow/body-condition-score.entity';
+import { CloudinaryImagePolicy } from './cloudinary-image.policy';
 
 @Module({
   imports: [ConfigModule, TypeOrmModule.forFeature([BodyConditionScore])],
   controllers: [ImageController],
-  providers: [ImageService],
-  exports: [ImageService],
+  providers: [ImageService, CloudinaryImagePolicy],
+  exports: [ImageService, CloudinaryImagePolicy],
 })
 export class ImageModule {}

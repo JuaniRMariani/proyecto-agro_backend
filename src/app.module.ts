@@ -5,34 +5,45 @@ import { AuthModule } from './modules/auth/auth.module';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { UserModule } from './modules/user/user.module';
+import { HealthModule } from './health/health.module';
 import { CowModule } from './modules/cow/cow.module';
 import { ImageModule } from './modules/image/image.module';
 import { ProfessionalAccessModule } from './modules/professional-access/professional-access.module';
 import { ProfessionalReviewModule } from './modules/professional-reviews/professional-review.module';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
+import { buildDatabaseSslOptions } from './database/ssl.config';
+import { buildThrottlerOptions } from './common/http/throttler.config';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }]),
+    ThrottlerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: buildThrottlerOptions,
+    }),
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (configService: ConfigService) => ({
-        type: 'postgres',
-        url: configService.get<string>('DATABASE_URL'),
-        autoLoadEntities: true,
-        synchronize: false,
-        ssl: true,
-        extra: {
-          ssl: {
-            rejectUnauthorized: false,
-          },
-        },
-      }),
+      useFactory: (configService: ConfigService) => {
+        const url = configService.get<string>('DATABASE_URL');
+        return {
+          type: 'postgres',
+          url,
+          autoLoadEntities: true,
+          synchronize: false,
+          ssl: buildDatabaseSslOptions({
+            DATABASE_URL: url,
+            DATABASE_CA: configService.get<string>('DATABASE_CA'),
+            DATABASE_SSL_INSECURE: configService.get<string>(
+              'DATABASE_SSL_INSECURE',
+            ),
+          }),
+        };
+      },
     }),
 
+    HealthModule,
     UserModule,
     AuthModule,
     CowModule,
