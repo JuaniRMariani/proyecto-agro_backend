@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { timingSafeEqual } from 'crypto';
 import { DataSource, IsNull, MoreThan } from 'typeorm';
 import { User } from '../../../user/user.entity';
+import { RefreshToken } from '../../session/refresh-token.entity';
 import { PasswordResetChallenge } from '../password-reset-challenge.entity';
 import type {
   CreatePasswordResetChallenge,
@@ -133,6 +134,11 @@ export class PasswordResetTypeOrmRepository implements IPasswordResetRepository 
         { id: challenge.userId },
         'tokenVersion',
         1,
+      );
+      await manager.update(
+        RefreshToken,
+        { userId: challenge.userId, revokedAt: IsNull() },
+        { revokedAt: input.now },
       );
       challenge.consumedAt = input.now;
       challenge.resetTokenHash = null;

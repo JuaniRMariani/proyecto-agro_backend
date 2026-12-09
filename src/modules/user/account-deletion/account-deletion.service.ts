@@ -5,6 +5,7 @@ import { Cow } from '../../cow/cow.entity';
 import { BodyConditionScore } from '../../cow/body-condition-score.entity';
 import { ProfessionalAccess } from '../../professional-access/professional-access.entity';
 import { ProfessionalReview } from '../../professional-reviews/professional-review.entity';
+import { RefreshToken } from '../../auth/session/refresh-token.entity';
 import { ImageService } from '../../image/image.service';
 
 @Injectable()
@@ -94,6 +95,7 @@ export class AccountDeletionService {
       await manager.delete(BodyConditionScore, { cowId: In(cowIds) });
       await manager.delete(Cow, { id: In(cowIds) });
     }
+    await manager.delete(RefreshToken, { userId });
     await manager.delete(User, { id: userId });
 
     this.logger.log(

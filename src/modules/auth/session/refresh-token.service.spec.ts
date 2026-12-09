@@ -14,6 +14,7 @@ function makeRow(partial: Partial<RefreshToken> = {}): RefreshToken {
     revokedAt: null,
     replacedById: null,
     graceUsedAt: null,
+    client: 'web',
     ...partial,
   });
 }
@@ -143,6 +144,33 @@ describe('RefreshTokenService.rotate', () => {
   it('rejects unknown tokens', async () => {
     const { service } = setup(null);
     await expect(service.rotate('fake-token')).resolves.toEqual({
+      kind: 'invalid',
+    });
+  });
+
+  it('keeps the family client and its 60-day TTL when rotating an android token', async () => {
+    const row = makeRow({ client: 'android' });
+    const { service, manager } = setup(row);
+    const before = Date.now();
+    const result = await service.rotate('fake-token', 'android');
+    expect(result.kind).toBe('rotated');
+    const inserted = (manager.insert.mock.calls as unknown[][])[0][1] as {
+      client: string;
+      expiresAt: Date;
+    };
+    expect(inserted.client).toBe('android');
+    const days = (inserted.expiresAt.getTime() - before) / 86_400_000;
+    expect(days).toBeGreaterThan(59.9);
+    expect(days).toBeLessThan(60.1);
+  });
+
+  it('refuses a token presented in the other client mode', async () => {
+    const { service } = setup(makeRow({ client: 'web' }));
+    await expect(service.rotate('fake-token', 'android')).resolves.toEqual({
+      kind: 'invalid',
+    });
+    const mobile = setup(makeRow({ client: 'android' }));
+    await expect(mobile.service.rotate('fake-token')).resolves.toEqual({
       kind: 'invalid',
     });
   });
