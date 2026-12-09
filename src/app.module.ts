@@ -13,11 +13,14 @@ import { ProfessionalReviewModule } from './modules/professional-reviews/profess
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
 import { buildDatabaseSslOptions } from './database/ssl.config';
+import { ScheduleModule } from '@nestjs/schedule';
+import { CookieCsrfGuard } from './common/auth/cookie-csrf.guard';
 import { buildThrottlerOptions } from './common/http/throttler.config';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    ScheduleModule.forRoot(),
     ThrottlerModule.forRootAsync({
       inject: [ConfigService],
       useFactory: buildThrottlerOptions,
@@ -38,6 +41,9 @@ import { buildThrottlerOptions } from './common/http/throttler.config';
             DATABASE_SSL_INSECURE: configService.get<string>(
               'DATABASE_SSL_INSECURE',
             ),
+            DATABASE_SSL_DISABLED: configService.get<string>(
+              'DATABASE_SSL_DISABLED',
+            ),
           }),
         };
       },
@@ -57,6 +63,10 @@ import { buildThrottlerOptions } from './common/http/throttler.config';
     {
       provide: APP_GUARD,
       useClass: ThrottlerGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: CookieCsrfGuard,
     },
   ],
 })

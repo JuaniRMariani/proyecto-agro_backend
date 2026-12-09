@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
+import * as Sentry from '@sentry/nestjs';
 import type { Response } from 'express';
 
 interface ExceptionPayload {
@@ -57,6 +58,11 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const status = isHttp
       ? exception.getStatus()
       : HttpStatus.INTERNAL_SERVER_ERROR;
+    // Only server faults are reported; 4xx are the client's problem. This is
+    // a no-op unless Sentry was initialized (SENTRY_DSN set).
+    if (status >= 500) {
+      Sentry.captureException(exception);
+    }
     response.status(status).json({
       success: false,
       message: isHttp

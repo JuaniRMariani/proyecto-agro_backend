@@ -5,6 +5,14 @@ import type { AuthenticatedUser } from '../../../common/auth/authenticated-reque
 import type { AccountRole } from '../../user/account-role.enum';
 import { ConfigService } from '@nestjs/config';
 import { UserService } from '../../user/user.service';
+import type { Request } from 'express';
+import { ACCESS_COOKIE_NAME } from '../auth.constants';
+import { readCookie } from '../session/cookies';
+
+/** Web sessions carry the access token in an httpOnly cookie. */
+function accessTokenFromCookie(request: Request): string | null {
+  return readCookie(request?.headers?.cookie, ACCESS_COOKIE_NAME);
+}
 
 interface JwtPayload {
   sub: string;
@@ -25,7 +33,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new Error('JWT_SECRET is required');
     }
     super({
-      jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
+      jwtFromRequest: ExtractJwt.fromExtractors([
+        ExtractJwt.fromAuthHeaderAsBearerToken(),
+        accessTokenFromCookie,
+      ]),
       ignoreExpiration: false,
       secretOrKey: secret,
     });

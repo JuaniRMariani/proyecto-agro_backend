@@ -21,6 +21,10 @@ function hasDatabaseErrorCode(error: unknown, expectedCode: string): boolean {
   return candidate.code === expectedCode;
 }
 
+function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
 @Injectable()
 export class UserService {
   constructor(
@@ -70,7 +74,7 @@ export class UserService {
     const hashedPassword = await bcrypt.hash(createUserDto.password, 10);
     try {
       const newUser = await this.userRepository.create({
-        email: createUserDto.email.trim().toLowerCase(),
+        email: normalizeEmail(createUserDto.email),
         fullName: createUserDto.fullName.trim(),
         // Self-registration always creates producers; professional roles are
         // granted only through manual verification.
@@ -95,6 +99,10 @@ export class UserService {
     ) {
       throw new BadRequestException('Las contraseñas no coinciden');
     }
+    if (userData.email !== undefined) {
+      // Login looks accounts up by the normalized email.
+      userData.email = normalizeEmail(userData.email);
+    }
     try {
       if (userData.password) {
         assertBcryptPasswordLength(userData.password);
@@ -112,14 +120,13 @@ export class UserService {
   }
 
   async getUserByEmail(email: string): Promise<UserResponseDto | null> {
-    const user = await this.userRepository.findByEmail(email);
+    const user = await this.userRepository.findByEmail(normalizeEmail(email));
     if (!user) return null;
     return userMapperToResponseDto(user);
   }
 
   async getUserByEmailWithPassword(email: string): Promise<User | null> {
-    const user = await this.userRepository.findByEmailWithPassword(email);
-    return user;
+    return this.userRepository.findByEmailWithPassword(normalizeEmail(email));
   }
 
   async changePassword(id: string, newPassword: string): Promise<void> {

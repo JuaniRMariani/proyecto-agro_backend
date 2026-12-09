@@ -6,6 +6,7 @@ import { User } from './user.entity';
 import { UserTypeOrmRepository } from './infra/user.typeorm.repository';
 import { ProfessionalVerificationRequest } from './professional-verification/professional-verification-request.entity';
 import { AccountDeletionService } from './account-deletion/account-deletion.service';
+import { UserDataExportService } from './data-export/user-data-export.service';
 import { ImageModule } from '../image/image.module';
 import { ProfessionalVerificationService } from './professional-verification/professional-verification.service';
 
@@ -19,6 +20,7 @@ import { ProfessionalVerificationService } from './professional-verification/pro
     UserService,
     ProfessionalVerificationService,
     AccountDeletionService,
+    UserDataExportService,
     {
       provide: 'IUserRepository',
       useClass: UserTypeOrmRepository,

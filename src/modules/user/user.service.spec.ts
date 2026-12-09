@@ -167,6 +167,14 @@ describe('UserService', () => {
     ]);
   });
 
+  it('normalizes the email on update so login keeps working', async () => {
+    userRepository.update.mockResolvedValue(makeUser());
+    await service.updateUser('user-1', { email: '  New.Mail@Example.COM ' });
+    expect(userRepository.update.mock.calls[0][1]).toMatchObject({
+      email: 'new.mail@example.com',
+    });
+  });
+
   it('returns mapped users from getAllUsers', async () => {
     userRepository.findAll.mockResolvedValue([
       makeUser({ fullName: 'Test', email: 't@example.com' }),

@@ -1,4 +1,10 @@
-import { ArgumentsHost, Logger, UnauthorizedException } from '@nestjs/common';
+import * as Sentry from '@sentry/nestjs';
+import {
+  ArgumentsHost,
+  InternalServerErrorException,
+  Logger,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { HttpExceptionFilter } from './http-exception.filter';
 
 function hostWith(status: jest.Mock): ArgumentsHost {
@@ -6,6 +12,8 @@ function hostWith(status: jest.Mock): ArgumentsHost {
     switchToHttp: () => ({ getResponse: () => ({ status }) }),
   } as unknown as ArgumentsHost;
 }
+
+jest.mock('@sentry/nestjs', () => ({ captureException: jest.fn() }));
 
 describe('HttpExceptionFilter', () => {
   let json: jest.Mock;
@@ -47,5 +55,17 @@ describe('HttpExceptionFilter', () => {
       expect.objectContaining({ message: 'Ocurrió un error inesperado' }),
     );
     expect(logError).toHaveBeenCalled();
+  });
+
+  it('reports unhandled errors and 5xx to Sentry but not 4xx', () => {
+    const capture = Sentry.captureException as jest.Mock;
+    capture.mockClear();
+    const filter = new HttpExceptionFilter();
+    const boom = new Error('boom');
+    filter.catch(boom, hostWith(status));
+    filter.catch(new InternalServerErrorException('x'), hostWith(status));
+    filter.catch(new UnauthorizedException('x'), hostWith(status));
+    expect(capture).toHaveBeenCalledTimes(2);
+    expect(capture).toHaveBeenCalledWith(boom);
   });
 });

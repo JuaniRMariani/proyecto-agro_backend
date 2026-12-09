@@ -46,6 +46,9 @@ export class BodyConditionScore {
   @Column({ type: 'text', nullable: true })
   observation: string;
 
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  location: string | null;
+
   @ManyToOne(() => Cow, (cow) => cow.bodyConditionScores, {
     onDelete: 'CASCADE',
   })

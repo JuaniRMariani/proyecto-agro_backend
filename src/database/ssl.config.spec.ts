@@ -37,4 +37,19 @@ describe('buildDatabaseSslOptions', () => {
       }),
     ).toThrow('only allowed for a localhost');
   });
+
+  it('can disable TLS only for a localhost database', () => {
+    expect(
+      buildDatabaseSslOptions({
+        DATABASE_URL: 'postgres://u:p@127.0.0.1:5432/db',
+        DATABASE_SSL_DISABLED: 'true',
+      }),
+    ).toBe(false);
+    expect(() =>
+      buildDatabaseSslOptions({
+        DATABASE_URL: neon,
+        DATABASE_SSL_DISABLED: 'true',
+      }),
+    ).toThrow('localhost');
+  });
 });

@@ -4,6 +4,7 @@ import { AccountRole } from '../user/account-role.enum';
 import { CowController } from './cow.controller';
 import { CowResponseDto } from './dto/cow-response.dto';
 import { CowService } from './cow.service';
+import { CowTransferService } from './cow-transfer.service';
 
 type CowServiceMock = jest.Mocked<
   Pick<
@@ -14,7 +15,6 @@ type CowServiceMock = jest.Mocked<
     | 'createCow'
     | 'updateCow'
     | 'deleteCow'
-    | 'transferOwnership'
     | 'getOwnershipHistory'
     | 'addBodyConditionScore'
     | 'getBcsHistory'
@@ -59,7 +59,6 @@ describe('CowController', () => {
       createCow: jest.fn(),
       updateCow: jest.fn(),
       deleteCow: jest.fn(),
-      transferOwnership: jest.fn(),
       getOwnershipHistory: jest.fn(),
       addBodyConditionScore: jest.fn(),
       getBcsHistory: jest.fn(),
@@ -71,7 +70,10 @@ describe('CowController', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [CowController],
-      providers: [{ provide: CowService, useValue: cowService }],
+      providers: [
+        { provide: CowService, useValue: cowService },
+        { provide: CowTransferService, useValue: {} },
+      ],
     }).compile();
 
     controller = module.get<CowController>(CowController);

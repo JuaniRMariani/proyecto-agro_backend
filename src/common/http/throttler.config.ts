@@ -41,6 +41,8 @@ export function buildThrottlerOptions(
   configService: ConfigService,
 ): ThrottlerModuleOptions {
   return {
+    // e2e suites hit the strict auth limits dozens of times per minute.
+    skipIf: () => configService.get<string>('NODE_ENV') === 'test',
     throttlers: [
       {
         name: 'default',

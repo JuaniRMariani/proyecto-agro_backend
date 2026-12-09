@@ -13,22 +13,23 @@ export type CowUpdateData = Partial<UpdateCowDto> & {
 };
 
 export interface ICowRepository {
+  /** Commits everything `work` does together, or nothing if it throws. */
+  runInTransaction<T>(work: (repo: ICowRepository) => Promise<T>): Promise<T>;
+  lockUserSync(userId: string): Promise<void>;
   findAll(): Promise<Cow[]>;
   findAllByUserId(userId: string): Promise<Cow[]>;
   findById(id: string): Promise<Cow | null>;
   findByIdAndUserId(id: string, userId: string): Promise<Cow | null>;
   findByIdWithBcs(id: string): Promise<Cow | null>;
-  findByTagNumber(tagNumber: string): Promise<Cow | null>;
-  findByTagNumberIncludingDeleted(tagNumber: string): Promise<Cow | null>;
+  /** Tags are unique per owner, so lookups are always scoped to one user. */
+  findByTagNumber(tagNumber: string, userId: string): Promise<Cow | null>;
+  findByTagNumberIncludingDeleted(
+    tagNumber: string,
+    userId: string,
+  ): Promise<Cow | null>;
   create(cow: CreateCowDto, userId: string): Promise<Cow>;
   update(id: string, userId: string, cow: CowUpdateData): Promise<Cow>;
   delete(id: string, userId: string): Promise<void>;
-  transferOwnership(
-    cowId: string,
-    currentUserId: string,
-    newUserId: string,
-    reason?: string,
-  ): Promise<Cow>;
   addBodyConditionScore(
     cowId: string,
     userId: string,

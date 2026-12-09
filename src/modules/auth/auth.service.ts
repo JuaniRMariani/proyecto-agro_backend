@@ -14,6 +14,10 @@ import { AccountRole } from '../user/account-role.enum';
 import { authMapperToResponseDto } from './auth.mapper';
 import { AuthResponseDto } from './dto/auth-response.dto';
 import { LoginUserDto } from './dto/login-user.dto';
+import {
+  IssuedRefreshToken,
+  RefreshTokenService,
+} from './session/refresh-token.service';
 import { assertBcryptPasswordLength } from '../../common/validation/password-byte-length.validator';
 
 /** bcrypt hash (cost 10) of a random throwaway value; matches no password. */
@@ -25,6 +29,7 @@ export class AuthService {
   constructor(
     private readonly userService: UserService,
     private readonly jwtService: JwtService,
+    private readonly refreshTokenService: RefreshTokenService,
   ) {}
 
   async login(userCredentials: LoginUserDto): Promise<AuthResponseDto> {
@@ -39,7 +44,7 @@ export class AuthService {
     const mappedAuthResponse = authMapperToResponseDto(user, accessToken);
     if (!mappedAuthResponse) {
       throw new ConflictException(
-        'Error al mapear la respuesta de autenticacion',
+        'Error al mapear la respuesta de autenticación',
       );
     }
     return mappedAuthResponse;
@@ -53,7 +58,7 @@ export class AuthService {
     }
     assertBcryptPasswordLength(userData.password);
     if (userData.password !== userData.passwordConfirmation) {
-      throw new BadRequestException('Las contrasenas no coinciden');
+      throw new BadRequestException('Las contraseñas no coinciden');
     }
     const newUser = await this.userService.createUser(userData);
     const tokenVersion =
@@ -62,8 +67,48 @@ export class AuthService {
     return new AuthResponseDto({ accessToken, user: newUser });
   }
 
+  /** Starts the refresh-token family of a cookie (web) session. */
+  async startWebSession(userId: string): Promise<IssuedRefreshToken> {
+    const tokenVersion =
+      (await this.userService.getUserTokenVersion(userId)) ?? 0;
+    return this.refreshTokenService.issue(userId, tokenVersion);
+  }
+
+  /** Rotates the refresh token and returns a fresh access token with it. */
+  async refreshWebSession(presentedToken: string | null): Promise<{
+    accessToken: string;
+    refresh: IssuedRefreshToken;
+  }> {
+    const rotation = presentedToken
+      ? await this.refreshTokenService.rotate(presentedToken)
+      : ({ kind: 'invalid' } as const);
+    if (rotation.kind !== 'rotated') {
+      throw new UnauthorizedException('Sesión inválida o expirada');
+    }
+    return {
+      accessToken: this.jwtService.sign({
+        email: rotation.email,
+        role: rotation.role,
+        sub: rotation.userId,
+        version: rotation.tokenVersion,
+      }),
+      refresh: rotation.refresh,
+    };
+  }
+
+  /** Logout of a cookie session whose access token is gone or expired. */
+  async logoutWithRefreshToken(presentedToken: string | null): Promise<void> {
+    const revoked = presentedToken
+      ? await this.refreshTokenService.revokeFamilyOfToken(presentedToken)
+      : false;
+    if (!revoked) {
+      throw new UnauthorizedException('Sesión inválida o expirada');
+    }
+  }
+
   async logout(userId: string): Promise<void> {
     await this.userService.revokeSessions(userId);
+    await this.refreshTokenService.revokeAllForUser(userId);
   }
 
   private async validateUser(

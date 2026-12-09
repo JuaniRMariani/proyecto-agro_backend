@@ -70,6 +70,45 @@ $ pnpm run test:e2e
 $ pnpm run test:cov
 ```
 
+## Sesión web con cookies httpOnly
+
+Contrato para el cliente web. La app Android sigue usando `Authorization: Bearer` sin cambios.
+
+| Endpoint | Comportamiento |
+| --- | --- |
+| `POST /api/auth/login` con header `X-Client: web` | Además del JSON de siempre, setea `odc_at` (JWT, httpOnly, Secure, SameSite=Lax, `Path=/`, max-age 1 h) y `odc_rt` (token opaco, httpOnly, Secure, SameSite=Lax, `Path=/api/auth`, 30 días). Sin el header no hay cookies. |
+| `POST /api/auth/refresh` | Lee `odc_rt`, lo rota y setea cookies nuevas. `200 { success: true }`; `401` si es inválido, expirado o reutilizado (limpia las cookies). |
+| `POST /api/auth/logout` | Con access token válido: revoca los refresh tokens, sube `tokenVersion` y borra ambas cookies. Con solo `odc_rt` válido (access vencido o ausente): revoca esa familia y borra las cookies. `401` si no hay credenciales válidas. |
+
+- El refresh token se guarda hasheado (SHA-256) con rotación. Si se presenta un token ya rotado se considera robo y se revoca toda la familia. Ventana de gracia de 30 s: si un token recién rotado se presenta de nuevo (segunda pestaña), no se revoca nada y se emite un par hermano en la misma familia (una sola vez por token, solo si la familia no fue revocada por logout y su sucesor sigue vigente). Pasados los 30 s, reutilizar un token rotado revoca toda la familia.
+- Cambiar la contraseña o hacer logout invalida también los refresh tokens.
+- El JWT se acepta por `Authorization: Bearer` o por la cookie `odc_at` (gana el Bearer).
+- **CSRF:** todo request que cambie estado (POST/PUT/PATCH/DELETE) autenticado solo por cookies (incluye `/auth/refresh` y `/auth/logout`) debe llevar `X-Requested-With: XMLHttpRequest`, si no responde `403`. Login, registro y recuperación de contraseña quedan exentos.
+- CORS: `CORS_ORIGINS` con credenciales; se permiten los headers `X-Client` y `X-Requested-With`. Usá `fetch(..., { credentials: 'include' })`.
+- `Secure` se activa solo con `NODE_ENV=production`; en desarrollo las cookies andan por http. Como son `SameSite=Lax`, la web y la API tienen que ser del mismo sitio (mismo dominio registrable).
+
+## Otros endpoints nuevos
+
+- `POST /api/cows/:id/transfer` crea una solicitud `pending`; el destinatario la ve en `GET /api/cows/transfers/incoming` y la resuelve con `POST /api/cows/transfers/:id/accept|reject` (el dueño puede `cancel`). La vaca cambia de dueño solo al aceptar.
+- `GET /api/user/me/export` devuelve perfil, vacas, análisis, vínculos y devoluciones del usuario (sin hashes ni datos privados de terceros).
+- Un cron diario (3 AM) borra desafíos de recuperación de contraseña vencidos/usados y refresh tokens vencidos.
+- Las caravanas son únicas por dueño (`userId`, `tagNumber`).
+
+## Sentry
+
+Se inicializa solo si `SENTRY_DSN` está definido. Variables: `SENTRY_ENVIRONMENT` (default `production`), `SENTRY_TRACES_SAMPLE_RATE` (default `0.1` en producción, `1.0` en el resto), `SENTRY_RELEASE` (default: contenido del archivo `REVISION` en la raíz, si existe). Se reportan errores no manejados y 5xx (cualquier excepción no-HTTP o con status >= 500 que atrape el filtro global) más trazas de performance. Se quitan headers `Authorization`/`Cookie`, cookies, bodies, query strings y datos de usuario (con `@sentry/nestjs` 11 la opción `sendDefaultPii` se reemplazó por `dataCollection`, que dejamos todo apagado).
+
+## Tests e2e y CI
+
+`pnpm test:e2e` corre contra un Postgres local descartable (arma el esquema con las migraciones reales; se niega a correr contra un host que no sea local).
+
+```bash
+docker run -d --rm --name odc-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=odc_e2e -p 5432:5432 postgres:17
+TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/odc_e2e pnpm test:e2e
+```
+
+Con `NODE_ENV=test` el rate limiting se desactiva. `.github/workflows/ci.yml` corre lint, tsc, tests unitarios, e2e (servicio `postgres:17`) y `docker build` en cada PR y push a `develop`/`main`. Para un Postgres local sin TLS usá `DATABASE_SSL_DISABLED=true` (solo se permite con host localhost).
+
 ## Deployment
 
 When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.

@@ -35,6 +35,9 @@ export class BodyConditionScoreResponseDto {
   @ApiPropertyOptional({ example: 'Observation notes' })
   observation: string | null;
 
+  @ApiPropertyOptional({ example: 'Buenos Aires, Argentina' })
+  location: string | null;
+
   @ApiProperty({ example: '165ab8ad-b614-4d2e-89a7-366aee70e94a' })
   cowId: string;
 
