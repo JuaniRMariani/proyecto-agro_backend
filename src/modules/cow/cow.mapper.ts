@@ -12,7 +12,8 @@ export function cowMapperToResponseDto(cow: Cow): CowResponseDto | null {
     id: cow.id,
     tagNumber: cow.tagNumber,
     breed: cow.breed,
-    weight: Number(cow.weight),
+    // The Android client declares a non-null Double: unknown weights read as 0.
+    weight: Number(cow.weight ?? 0),
     location: cow.location,
     userId: cow.userId,
     bodyConditionScores: cow.bodyConditionScores
@@ -41,6 +42,7 @@ export function bcsMapperToResponseDto(
     appliedReviewId: bcs.appliedReviewId,
     recordedAt: bcs.recordedAt,
     observation: bcs.observation,
+    location: bcs.location,
     cowId: bcs.cowId,
     createdAt: bcs.createdAt,
     imageUrl: bcs.imageUrl,

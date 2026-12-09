@@ -30,6 +30,10 @@ import { UserProfileResponseDto } from './dto/user-profile-response.dto';
 import { UserService } from './user.service';
 import { ProfessionalVerificationService } from './professional-verification/professional-verification.service';
 import { RequestProfessionalVerificationDto } from './professional-verification/dto/request-professional-verification.dto';
+import {
+  UserDataExportService,
+  type UserDataExport,
+} from './data-export/user-data-export.service';
 import { AccountDeletionService } from './account-deletion/account-deletion.service';
 import { ProfessionalVerificationResponseDto } from './professional-verification/dto/professional-verification-response.dto';
 
@@ -42,6 +46,7 @@ export class UserController {
     private readonly userService: UserService,
     private readonly professionalVerificationService: ProfessionalVerificationService,
     private readonly accountDeletionService: AccountDeletionService,
+    private readonly dataExportService: UserDataExportService,
   ) {}
 
   @ResponseMessage('Usuario obtenido exitosamente')
@@ -60,6 +65,19 @@ export class UserController {
     @Request() request: AuthenticatedRequest,
   ): Promise<UserProfileResponseDto> {
     return this.buildProfile(request.user.userId);
+  }
+
+  @ResponseMessage('Exportación de datos generada exitosamente')
+  @Get('me/export')
+  @Throttle({ default: { limit: 5, ttl: 60 * 60_000 } })
+  @ApiOkResponse({
+    description:
+      'Perfil, vacas, análisis, vínculos y devoluciones del usuario. Sin hashes de contraseña ni datos privados de otros usuarios.',
+  })
+  exportMyData(
+    @Request() request: AuthenticatedRequest,
+  ): Promise<UserDataExport> {
+    return this.dataExportService.export(request.user.userId);
   }
 
   @ResponseMessage('Solicitud de verificación profesional enviada')

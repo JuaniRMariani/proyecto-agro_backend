@@ -7,6 +7,7 @@ import { UserResponseDto } from '../user/dto/user-response.dto';
 import { User } from '../user/user.entity';
 import { UserService } from '../user/user.service';
 import { AuthService } from './auth.service';
+import { RefreshTokenService } from './session/refresh-token.service';
 
 jest.mock('bcrypt', () => ({ compare: jest.fn() }));
 
@@ -20,6 +21,12 @@ type UserServiceMock = jest.Mocked<
     | 'getUserByEmailWithPassword'
     | 'getUserTokenVersion'
     | 'revokeSessions'
+  >
+>;
+type RefreshTokenServiceMock = jest.Mocked<
+  Pick<
+    RefreshTokenService,
+    'issue' | 'rotate' | 'revokeAllForUser' | 'revokeFamilyOfToken'
   >
 >;
 type JwtServiceMock = jest.Mocked<Pick<JwtService, 'sign' | 'decode'>>;
@@ -51,6 +58,7 @@ describe('AuthService', () => {
   let service: AuthService;
   let userService: UserServiceMock;
   let jwtService: JwtServiceMock;
+  let refreshTokens: RefreshTokenServiceMock;
 
   beforeEach(async () => {
     userService = {
@@ -60,11 +68,18 @@ describe('AuthService', () => {
       revokeSessions: jest.fn(),
     };
     jwtService = { sign: jest.fn(), decode: jest.fn() };
+    refreshTokens = {
+      issue: jest.fn(),
+      rotate: jest.fn(),
+      revokeAllForUser: jest.fn(),
+      revokeFamilyOfToken: jest.fn(),
+    };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
         { provide: UserService, useValue: userService },
         { provide: JwtService, useValue: jwtService },
+        { provide: RefreshTokenService, useValue: refreshTokens },
       ],
     }).compile();
     service = module.get(AuthService);
@@ -216,5 +231,59 @@ describe('AuthService', () => {
     expect(userService.revokeSessions.mock.calls).toEqual([
       ['11111111-1111-4111-8111-111111111111'],
     ]);
+  });
+
+  it('revokes refresh tokens together with the session version on logout', async () => {
+    await service.logout('user-1');
+    expect(refreshTokens.revokeAllForUser.mock.calls).toEqual([['user-1']]);
+  });
+
+  it('refreshes a web session with a rotated token and a fresh access token', async () => {
+    const refresh = { token: 'fake-new-refresh', expiresAt: new Date() };
+    refreshTokens.rotate.mockResolvedValue({
+      kind: 'rotated',
+      userId: 'user-1',
+      email: 't@example.com',
+      role: AccountRole.PRODUCER,
+      tokenVersion: 3,
+      refresh,
+    });
+    jwtService.sign.mockReturnValue('fake-access');
+
+    await expect(
+      service.refreshWebSession('fake-old-refresh'),
+    ).resolves.toEqual({
+      accessToken: 'fake-access',
+      refresh,
+    });
+    expect(jwtService.sign.mock.calls[0][0]).toMatchObject({
+      sub: 'user-1',
+      version: 3,
+    });
+  });
+
+  it.each([null, 'fake-unknown'])(
+    'rejects an invalid refresh token (%s)',
+    async (token) => {
+      refreshTokens.rotate.mockResolvedValue({ kind: 'invalid' });
+      await expect(service.refreshWebSession(token)).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+    },
+  );
+
+  it('logs out with only a refresh token and rejects unknown ones', async () => {
+    refreshTokens.revokeFamilyOfToken.mockResolvedValueOnce(true);
+    await expect(
+      service.logoutWithRefreshToken('fake-refresh'),
+    ).resolves.toBeUndefined();
+
+    refreshTokens.revokeFamilyOfToken.mockResolvedValueOnce(false);
+    await expect(
+      service.logoutWithRefreshToken('fake-unknown'),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(service.logoutWithRefreshToken(null)).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
   });
 });

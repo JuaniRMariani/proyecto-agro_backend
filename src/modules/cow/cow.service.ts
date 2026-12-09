@@ -11,7 +11,6 @@ import type { ICowRepository } from './infra/cow.repository';
 import { CreateCowDto } from './dto/create-cow.dto';
 import { UpdateCowDto } from './dto/update-cow.dto';
 import { CreateBodyConditionScoreDto } from './dto/create-body-condition-score.dto';
-import { TransferCowOwnershipDto } from './dto/transfer-cow-ownership.dto';
 import { CowResponseDto } from './dto/cow-response.dto';
 import { SynchronizeResponseDto } from './dto/synchronize-response.dto';
 import { BodyConditionScoreResponseDto } from './dto/body-condition-score-response.dto';
@@ -50,13 +49,9 @@ export class CowService {
 
   async getCowById(id: string, userId: string): Promise<CowResponseDto | null> {
     const cow = await this.cowRepository.findByIdWithBcs(id);
-    if (!cow) {
+    // Same answer for "missing" and "someone else's" so ids cannot be probed.
+    if (!cow || cow.userId !== userId) {
       throw new NotFoundException('Cow not found');
-    }
-    if (cow.userId !== userId) {
-      throw new NotFoundException(
-        'Cow not found or you do not have permission',
-      );
     }
     return cowMapperToResponseDto(cow);
   }
@@ -65,14 +60,9 @@ export class CowService {
     tagNumber: string,
     userId: string,
   ): Promise<CowResponseDto | null> {
-    const cow = await this.cowRepository.findByTagNumber(tagNumber);
+    const cow = await this.cowRepository.findByTagNumber(tagNumber, userId);
     if (!cow) {
       throw new NotFoundException('Cow not found');
-    }
-    if (cow.userId !== userId) {
-      throw new NotFoundException(
-        'Cow not found or you do not have permission',
-      );
     }
     return cowMapperToResponseDto(cow);
   }
@@ -84,21 +74,18 @@ export class CowService {
     const existingCow =
       await this.cowRepository.findByTagNumberIncludingDeleted(
         createCowDto.tagNumber,
+        userId,
       );
 
     if (existingCow) {
       // Si la vaca existe pero está borrada, la restauramos
       if (existingCow.deleted) {
-        if (existingCow.userId !== userId) {
-          throw new ConflictException(
-            'A cow with this tag number already exists',
-          );
-        }
         const updateData: CowUpdateData = {
           deleted: false,
           syncAt: new Date(),
           weight: createCowDto.weight,
           breed: createCowDto.breed,
+          location: createCowDto.location,
         };
         const restoredCow = await this.cowRepository.update(
           existingCow.id,
@@ -135,6 +122,7 @@ export class CowService {
     if (updateCowDto.tagNumber) {
       const existingCow = await this.cowRepository.findByTagNumber(
         updateCowDto.tagNumber,
+        userId,
       );
       if (existingCow && existingCow.id !== id) {
         throw new ConflictException(
@@ -157,28 +145,6 @@ export class CowService {
 
   async deleteCow(id: string, userId: string): Promise<void> {
     return this.cowRepository.delete(id, userId);
-  }
-
-  async transferOwnership(
-    cowId: string,
-    currentUserId: string,
-    transferDto: TransferCowOwnershipDto,
-  ): Promise<CowResponseDto> {
-    try {
-      const updatedCow = await this.cowRepository.transferOwnership(
-        cowId,
-        currentUserId,
-        transferDto.newUserId,
-        transferDto.reason,
-      );
-      const mappedCow = cowMapperToResponseDto(updatedCow);
-      if (!mappedCow) {
-        throw new InternalServerErrorException('Error mapping transferred cow');
-      }
-      return mappedCow;
-    } catch (error) {
-      this.handleDbError(error);
-    }
   }
 
   async addBodyConditionScore(
@@ -270,7 +236,26 @@ export class CowService {
       );
   }
 
+  /**
+   * All-or-nothing: any failure rolls back every cow and score of the batch,
+   * so a client can safely resend the same payload.
+   */
   async synchronize(
+    userId: string,
+    payload: SynchronizeDto,
+  ): Promise<SynchronizeResponseDto> {
+    try {
+      return await this.cowRepository.runInTransaction(async (repo) => {
+        await repo.lockUserSync(userId);
+        return this.applySynchronization(repo, userId, payload);
+      });
+    } catch (error) {
+      this.handleDbError(error);
+    }
+  }
+
+  private async applySynchronization(
+    repo: ICowRepository,
     userId: string,
     payload: SynchronizeDto,
   ): Promise<SynchronizeResponseDto> {
@@ -283,13 +268,14 @@ export class CowService {
     const scores = payload.scores ?? [];
 
     for (const cow of cows) {
-      const existing = await this.cowRepository.findByTagNumberIncludingDeleted(
+      const existing = await repo.findByTagNumberIncludingDeleted(
         cow.tagNumber,
+        userId,
       );
 
       if (cow.deleted) {
-        if (existing && existing.userId === userId) {
-          await this.cowRepository.delete(existing.id, userId);
+        if (existing && !existing.deleted) {
+          await repo.delete(existing.id, userId);
           result.cows.deleted += 1;
         } else {
           result.cows.skipped += 1;
@@ -298,12 +284,6 @@ export class CowService {
       }
 
       if (existing) {
-        if (existing.userId !== userId) {
-          throw new ConflictException(
-            'A cow with this tag number already exists',
-          );
-        }
-
         const incomingUpdatedAt = this.toEpochMs(cow.updatedAt);
         if (
           incomingUpdatedAt !== null &&
@@ -318,23 +298,24 @@ export class CowService {
           deleted: false,
           syncAt: new Date(),
         };
-        if (cow.tagNumber) {
-          updateData.tagNumber = cow.tagNumber;
-        }
         if (cow.weight !== undefined) {
           updateData.weight = cow.weight;
         }
         if (cow.breed !== undefined) {
           updateData.breed = cow.breed;
         }
-        await this.cowRepository.update(existing.id, userId, updateData);
+        if (cow.location !== undefined) {
+          updateData.location = cow.location;
+        }
+        await repo.update(existing.id, userId, updateData);
         result.cows.updated += 1;
       } else {
-        await this.cowRepository.create(
+        await repo.create(
           {
             tagNumber: cow.tagNumber,
             weight: cow.weight ?? undefined,
             breed: cow.breed ?? undefined,
+            location: cow.location ?? undefined,
           },
           userId,
         );
@@ -345,7 +326,7 @@ export class CowService {
     for (const score of scores) {
       if (score.deleted) {
         if (score.id) {
-          await this.cowRepository.deleteBcs(score.id, userId);
+          await repo.deleteBcs(score.id, userId);
           result.scores.deleted += 1;
         } else {
           result.scores.skipped += 1;
@@ -359,13 +340,13 @@ export class CowService {
         );
       }
 
-      const cow = await this.cowRepository.findByTagNumber(score.cowTagNumber);
-      if (!cow || cow.userId !== userId) {
+      const cow = await repo.findByTagNumber(score.cowTagNumber, userId);
+      if (!cow) {
         result.scores.skipped += 1;
         continue;
       }
 
-      const { created } = await this.cowRepository.syncBodyConditionScore(
+      const { created } = await repo.syncBodyConditionScore(
         cow.id,
         userId,
         score,
@@ -377,7 +358,7 @@ export class CowService {
       }
     }
 
-    const cowsSnapshot = await this.cowRepository.findAllByUserId(userId);
+    const cowsSnapshot = await repo.findAllByUserId(userId);
     const data = cowsSnapshot
       .map((cow) => cowMapperToResponseDto(cow))
       .filter((cow): cow is CowResponseDto => cow !== null);

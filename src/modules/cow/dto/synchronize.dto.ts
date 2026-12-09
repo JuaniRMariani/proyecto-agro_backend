@@ -1,4 +1,4 @@
-﻿import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -12,13 +12,20 @@ import {
   ValidateNested,
   IsIn,
   IsEnum,
+  Max,
+  Min,
 } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { BCS_SCORE_VALUES } from '../bcs-score.constants';
 import type { BcsScore } from '../bcs-score.constants';
 import { ScoreSource } from '../score-source.enum';
+import { IsCloudinaryImageUrl } from '../../../common/validation/cloudinary-image-url.validator';
 
 export const SYNC_MAX_ITEMS = 500;
+/** Largest value of the numeric(10,2) weight column. */
+const MAX_WEIGHT = 99_999_999;
+/** Largest instant a JS Date can represent. */
+const MAX_EPOCH_MS = 8.64e15;
 
 export class SyncCowDto {
   @ApiPropertyOptional({ example: '530' })
@@ -36,21 +43,29 @@ export class SyncCowDto {
   @ApiPropertyOptional({ example: 900 })
   @IsOptional()
   @IsNumber({}, { message: 'Weight must be a number' })
+  @Min(0, { message: 'Weight cannot be negative' })
+  @Max(MAX_WEIGHT, { message: 'Weight is too large' })
   weight?: number;
 
   @ApiPropertyOptional({ example: 1769017035502 })
   @IsOptional()
   @IsNumber({}, { message: 'UpdatedAt must be a number (epoch ms)' })
+  @Min(0)
+  @Max(MAX_EPOCH_MS)
   updatedAt?: number;
 
   @ApiPropertyOptional({ example: 1769017035502 })
   @IsOptional()
   @IsNumber({}, { message: 'CreatedAt must be a number (epoch ms)' })
+  @Min(0)
+  @Max(MAX_EPOCH_MS)
   createdAt?: number;
 
   @ApiPropertyOptional({ example: 1769017035502 })
   @IsOptional()
   @IsNumber({}, { message: 'SyncAt must be a number (epoch ms)' })
+  @Min(0)
+  @Max(MAX_EPOCH_MS)
   syncAt?: number;
 
   @ApiPropertyOptional({ example: false })
@@ -110,6 +125,8 @@ export class SyncBodyConditionScoreDto {
   @ApiPropertyOptional({ example: 1769017035502 })
   @IsOptional()
   @IsNumber({}, { message: 'OverriddenAt must be epoch ms' })
+  @Min(0)
+  @Max(MAX_EPOCH_MS)
   overriddenAt?: number | null;
 
   @ApiPropertyOptional({ format: 'uuid' })
@@ -120,6 +137,8 @@ export class SyncBodyConditionScoreDto {
   @ApiPropertyOptional({ example: 1769017035502 })
   @IsOptional()
   @IsNumber({}, { message: 'RecordedAt must be a number (epoch ms)' })
+  @Min(0)
+  @Max(MAX_EPOCH_MS)
   recordedAt?: number;
 
   @ApiPropertyOptional({ example: 'Observation' })
@@ -130,19 +149,33 @@ export class SyncBodyConditionScoreDto {
   })
   observation?: string;
 
+  @ApiPropertyOptional({ example: 'Buenos Aires, Argentina' })
+  @IsOptional()
+  @IsString({ message: 'Location must be a string' })
+  @MaxLength(200, {
+    message: 'La ubicación no puede superar los 200 caracteres',
+  })
+  location?: string | null;
+
   @ApiPropertyOptional({ example: 1769017035502 })
   @IsOptional()
   @IsNumber({}, { message: 'UpdatedAt must be a number (epoch ms)' })
+  @Min(0)
+  @Max(MAX_EPOCH_MS)
   updatedAt?: number;
 
   @ApiPropertyOptional({ example: 1769017035502 })
   @IsOptional()
   @IsNumber({}, { message: 'CreatedAt must be a number (epoch ms)' })
+  @Min(0)
+  @Max(MAX_EPOCH_MS)
   createdAt?: number;
 
   @ApiPropertyOptional({ example: 1769017035502 })
   @IsOptional()
   @IsNumber({}, { message: 'SyncAt must be a number (epoch ms)' })
+  @Min(0)
+  @Max(MAX_EPOCH_MS)
   syncAt?: number;
 
   @ApiPropertyOptional({ example: false })
@@ -154,9 +187,13 @@ export class SyncBodyConditionScoreDto {
     example: 'https://res.cloudinary.com/.../image/upload/...jpg',
     description: 'URL of the image in Cloudinary',
   })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' && value.trim() === '' ? null : value,
+  )
   @IsOptional()
   @IsString({ message: 'ImageUrl must be a string' })
   @MaxLength(500, { message: 'La URL de imagen es demasiado larga' })
+  @IsCloudinaryImageUrl()
   imageUrl?: string | null;
 
   @ApiPropertyOptional({

@@ -10,8 +10,7 @@ export interface CreatePasswordResetChallenge {
 }
 
 export type VerifyPasswordResetResult =
-  | { kind: 'verified' }
-  | { kind: 'invalid' };
+  { kind: 'verified' } | { kind: 'invalid' };
 
 export type PasswordResetChallengeCreation =
   | { kind: 'created'; challenge: PasswordResetChallenge }

@@ -10,12 +10,17 @@ import { EmailService } from './emailer/email.service';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { PasswordResetChallenge } from './password-reset/password-reset-challenge.entity';
 import { PasswordResetService } from './password-reset/password-reset.service';
+import { RefreshToken } from './session/refresh-token.entity';
+import { RefreshTokenService } from './session/refresh-token.service';
+import { SessionCookiesService } from './session/session-cookies.service';
+import { AuthCleanupService } from './auth-cleanup.service';
+import { ACCESS_TOKEN_TTL_SECONDS } from './auth.constants';
 import { PasswordResetTypeOrmRepository } from './password-reset/infra/password-reset.typeorm.repository';
 
 @Module({
   imports: [
     UserModule,
-    TypeOrmModule.forFeature([PasswordResetChallenge]),
+    TypeOrmModule.forFeature([PasswordResetChallenge, RefreshToken]),
     PassportModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
@@ -27,7 +32,7 @@ import { PasswordResetTypeOrmRepository } from './password-reset/infra/password-
         }
         return {
           secret,
-          signOptions: { expiresIn: '1h' },
+          signOptions: { expiresIn: ACCESS_TOKEN_TTL_SECONDS },
         };
       },
     }),
@@ -38,6 +43,9 @@ import { PasswordResetTypeOrmRepository } from './password-reset/infra/password-
     JwtStrategy,
     EmailService,
     PasswordResetService,
+    RefreshTokenService,
+    SessionCookiesService,
+    AuthCleanupService,
     {
       provide: 'IPasswordResetRepository',
       useClass: PasswordResetTypeOrmRepository,

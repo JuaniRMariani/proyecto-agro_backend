@@ -28,6 +28,10 @@ describe('CowService', () => {
 
   beforeEach(async () => {
     cowRepository = {
+      runInTransaction: jest.fn(
+        <T>(work: (repo: ICowRepository) => Promise<T>) => work(cowRepository),
+      ) as jest.Mocked<ICowRepository>['runInTransaction'],
+      lockUserSync: jest.fn().mockResolvedValue(undefined),
       findAll: jest.fn(),
       findAllByUserId: jest.fn(),
       findById: jest.fn(),
@@ -38,7 +42,6 @@ describe('CowService', () => {
       create: jest.fn(),
       update: jest.fn(),
       delete: jest.fn(),
-      transferOwnership: jest.fn(),
       addBodyConditionScore: jest.fn(),
       syncBodyConditionScore: jest.fn(),
       findBcsHistory: jest.fn(),
@@ -87,16 +90,6 @@ describe('CowService', () => {
     });
     expect(updateData.syncAt).toBeInstanceOf(Date);
     expect(result.id).toBe('cow-1');
-  });
-
-  it('throws conflict when restoring deleted cow owned by another user', async () => {
-    cowRepository.findByTagNumberIncludingDeleted.mockResolvedValue(
-      makeCow({ userId: 'user-2', deleted: true }),
-    );
-
-    await expect(
-      service.createCow({ tagNumber: '123', weight: 100 }, 'user-1'),
-    ).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('creates new cow when tag number does not exist', async () => {
@@ -210,17 +203,52 @@ describe('CowService', () => {
     expect(result.cows.updated).toBe(1);
   });
 
-  it('synchronizes cows: conflicts on tagNumber owned by another user', async () => {
-    cowRepository.findByTagNumberIncludingDeleted.mockResolvedValue(
-      makeCow({ userId: 'user-2' }),
+  it('synchronizes cows: persists location on create and update', async () => {
+    cowRepository.findByTagNumberIncludingDeleted.mockResolvedValueOnce(null);
+    await service.synchronize('user-1', {
+      cows: [{ tagNumber: '123', location: 'Salta' }],
+      scores: [],
+    });
+    expect(cowRepository.create.mock.calls[0][0]).toMatchObject({
+      location: 'Salta',
+    });
+
+    cowRepository.findByTagNumberIncludingDeleted.mockResolvedValueOnce(
+      makeCow({ updatedAt: new Date(1000) }),
     );
+    await service.synchronize('user-1', {
+      cows: [{ tagNumber: '123', updatedAt: 2000, location: 'Jujuy' }],
+      scores: [],
+    });
+    expect(cowRepository.update.mock.calls[0][2]).toMatchObject({
+      location: 'Jujuy',
+    });
+  });
+
+  it('synchronizes inside one transaction and propagates failures', async () => {
+    cowRepository.findByTagNumberIncludingDeleted.mockResolvedValue(null);
+    cowRepository.create
+      .mockResolvedValueOnce(makeCow())
+      .mockRejectedValueOnce(new Error('boom'));
 
     await expect(
       service.synchronize('user-1', {
-        cows: [{ tagNumber: '123', weight: 100 }],
+        cows: [{ tagNumber: '1' }, { tagNumber: '2' }],
         scores: [],
       }),
-    ).rejects.toBeInstanceOf(ConflictException);
+    ).rejects.toThrow();
+    expect(cowRepository.runInTransaction.mock.calls).toHaveLength(1);
+    expect(cowRepository.lockUserSync.mock.calls).toEqual([['user-1']]);
+  });
+
+  it('looks tags up scoped to the caller so other accounts stay invisible', async () => {
+    cowRepository.findByTagNumber.mockResolvedValue(null);
+    await expect(
+      service.getCowByTagNumber('123', 'user-1'),
+    ).rejects.toMatchObject({ message: 'Cow not found' });
+    expect(cowRepository.findByTagNumber.mock.calls).toEqual([
+      ['123', 'user-1'],
+    ]);
   });
 
   it('synchronizes scores: skips when cow not found', async () => {
