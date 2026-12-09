@@ -40,6 +40,10 @@ export class RefreshToken {
   @Column({ type: 'timestamptz', nullable: true })
   revokedAt: Date | null;
 
+  /** Set when this spent token was replayed once inside the grace window. */
+  @Column({ type: 'timestamptz', nullable: true })
+  graceUsedAt: Date | null;
+
   @Column({ type: 'uuid', nullable: true })
   replacedById: string | null;
 

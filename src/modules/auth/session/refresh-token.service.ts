@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { createHash, randomBytes, randomUUID } from 'crypto';
-import { DataSource, IsNull, LessThan } from 'typeorm';
+import { DataSource, EntityManager, IsNull, LessThan, Not } from 'typeorm';
 import { User } from '../../user/user.entity';
 import {
   REFRESH_REUSE_GRACE_MS,
@@ -63,16 +63,14 @@ export class RefreshTokenService {
         return { kind: 'invalid' } as const;
       }
       const now = new Date();
-      // A token rotated moments ago may legitimately be presented again by a
-      // second tab that had not yet received the new cookies.
-      const withinGrace =
-        current.revokedAt !== null &&
-        current.replacedById !== null &&
-        now.getTime() - current.revokedAt.getTime() < REFRESH_REUSE_GRACE_MS;
-      if (current.revokedAt && !withinGrace) {
-        // Reuse: either an attacker or a stale client replayed a spent token.
-        await this.revokeFamilyIn(manager, current.familyId, now);
-        return { kind: 'invalid' } as const;
+      let usedGrace = false;
+      if (current.revokedAt) {
+        usedGrace = await this.mayUseGrace(manager, current, now);
+        if (!usedGrace) {
+          // Reuse: either an attacker or a stale client replayed a spent token.
+          await this.revokeFamilyIn(manager, current.familyId, now);
+          return { kind: 'invalid' } as const;
+        }
       }
       const user = await manager.findOneBy(User, { id: current.userId });
       if (
@@ -89,13 +87,15 @@ export class RefreshTokenService {
         familyId: current.familyId,
         tokenVersion: current.tokenVersion,
       });
-      if (!withinGrace) {
-        // Within the grace window the older sibling is left untouched and
-        // simply expires with its own lifetime.
+      if (usedGrace) {
+        // The older sibling stays valid until it expires; this spent token
+        // can never use its single grace again.
+        current.graceUsedAt = now;
+      } else {
         current.revokedAt = now;
         current.replacedById = refresh.id;
-        await manager.save(current);
       }
+      await manager.save(current);
       return {
         kind: 'rotated',
         userId: user.id,
@@ -105,6 +105,41 @@ export class RefreshTokenService {
         refresh: { token: refresh.token, expiresAt: refresh.expiresAt },
       } as const;
     });
+  }
+
+  /**
+   * A spent token may be replayed once, within the grace window, only while
+   * its family is intact: not revoked (logout/revocation leaves a revoked row
+   * without a successor), the direct successor still live, and the grace not
+   * yet used.
+   */
+  private async mayUseGrace(
+    manager: EntityManager,
+    spent: RefreshToken,
+    now: Date,
+  ): Promise<boolean> {
+    if (
+      !spent.revokedAt ||
+      !spent.replacedById ||
+      spent.graceUsedAt !== null ||
+      now.getTime() - spent.revokedAt.getTime() >= REFRESH_REUSE_GRACE_MS
+    ) {
+      return false;
+    }
+    const familyRevoked = await manager.existsBy(RefreshToken, {
+      familyId: spent.familyId,
+      revokedAt: Not(IsNull()),
+      replacedById: IsNull(),
+    });
+    if (familyRevoked) return false;
+    const successor = await manager.findOneBy(RefreshToken, {
+      id: spent.replacedById,
+    });
+    return (
+      successor !== null &&
+      successor.revokedAt === null &&
+      successor.expiresAt > now
+    );
   }
 
   /** Revokes the whole family of a presented token. False if unknown. */
@@ -154,6 +189,7 @@ export class RefreshTokenService {
       expiresAt,
       revokedAt: null,
       replacedById: null,
+      graceUsedAt: null,
     });
     return { id, token, expiresAt };
   }

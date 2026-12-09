@@ -14,6 +14,7 @@ export class AddRefreshTokens1787090005000 implements MigrationInterface {
         "tokenVersion" integer NOT NULL,
         "expiresAt" TIMESTAMP WITH TIME ZONE NOT NULL,
         "revokedAt" TIMESTAMP WITH TIME ZONE,
+        "graceUsedAt" TIMESTAMP WITH TIME ZONE,
         "replacedById" uuid,
         "createdAt" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
         CONSTRAINT "PK_refresh_tokens" PRIMARY KEY ("id"),

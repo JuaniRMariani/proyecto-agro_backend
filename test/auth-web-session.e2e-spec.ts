@@ -164,6 +164,47 @@ describe('Web cookie session (e2e)', () => {
       .expect(401);
   });
 
+  it('grants the grace window only once per spent token', async () => {
+    const first = cookieValue(
+      setCookies(await webLogin().expect(201)),
+      'odc_rt',
+    );
+    const refresh = (token: string) =>
+      request(app.getHttpServer())
+        .post('/api/auth/refresh')
+        .set('Cookie', `odc_rt=${token}`)
+        .set(XHR);
+    const second = cookieValue(
+      setCookies(await refresh(first).expect(200)),
+      'odc_rt',
+    );
+    await refresh(first).expect(200); // the single allowed sibling
+    await refresh(first).expect(401); // second replay: theft
+    await refresh(second).expect(401); // family revoked
+  });
+
+  it('gives no grace after logout even if the token was rotated seconds ago', async () => {
+    const login = setCookies(await webLogin().expect(201));
+    const first = cookieValue(login, 'odc_rt');
+    const rotated = setCookies(
+      await request(app.getHttpServer())
+        .post('/api/auth/refresh')
+        .set('Cookie', `odc_rt=${first}`)
+        .set(XHR)
+        .expect(200),
+    );
+    await request(app.getHttpServer())
+      .post('/api/auth/logout')
+      .set('Cookie', cookieHeader(rotated))
+      .set(XHR)
+      .expect(201);
+    await request(app.getHttpServer())
+      .post('/api/auth/refresh')
+      .set('Cookie', `odc_rt=${first}`)
+      .set(XHR)
+      .expect(401);
+  });
+
   it('rejects missing or unknown refresh tokens', async () => {
     await request(app.getHttpServer())
       .post('/api/auth/refresh')

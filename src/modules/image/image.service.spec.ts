@@ -134,10 +134,10 @@ describe('ImageService', () => {
     it('deletes known images and the user folder', async () => {
       const deleteResources = jest
         .spyOn(cloudinary.api, 'delete_resources')
-        .mockResolvedValue({} as never);
+        .mockResolvedValue({});
       const deleteByPrefix = jest
         .spyOn(cloudinary.api, 'delete_resources_by_prefix')
-        .mockResolvedValue({} as never);
+        .mockResolvedValue({});
 
       await service.deleteUserImages('user-1', ['a', 'a', 'b']);
 

@@ -6,5 +6,4 @@ export enum ProfessionalVerificationStatus {
 
 /** Status exposed to clients; `none` means no request was ever submitted. */
 export type ProfessionalVerificationPublicStatus =
-  | 'none'
-  | `${ProfessionalVerificationStatus}`;
+  'none' | `${ProfessionalVerificationStatus}`;
