@@ -46,6 +46,9 @@ describe('UserService', () => {
       findByEmailWithPassword: jest.fn(),
       changePassword: jest.fn(),
       incrementTokenVersion: jest.fn(),
+      findByGoogleSub: jest.fn(),
+      createWithGoogle: jest.fn(),
+      linkGoogleSub: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({

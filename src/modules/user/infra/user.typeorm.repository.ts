@@ -6,6 +6,7 @@ import { UpdateUserDto } from '../dto/update-user.dto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { RefreshToken } from '../../auth/session/refresh-token.entity';
+import { AccountRole } from '../account-role.enum';
 
 @Injectable()
 export class UserTypeOrmRepository implements IUserRepository {
@@ -65,5 +66,30 @@ export class UserTypeOrmRepository implements IUserRepository {
 
   async incrementTokenVersion(id: string): Promise<void> {
     await this.typeOrmRepo.increment({ id }, 'tokenVersion', 1);
+  }
+
+  async findByGoogleSub(googleSub: string): Promise<User | null> {
+    return await this.typeOrmRepo.findOneBy({ googleSub });
+  }
+
+  async createWithGoogle(user: {
+    email: string;
+    fullName: string;
+    googleSub: string;
+  }): Promise<User> {
+    const newUser = this.typeOrmRepo.create({
+      ...user,
+      role: AccountRole.PRODUCER,
+      password: null,
+    });
+    return await this.typeOrmRepo.save(newUser);
+  }
+
+  async linkGoogleSub(id: string, googleSub: string): Promise<boolean> {
+    const result = await this.typeOrmRepo.update(
+      { id, googleSub: IsNull() },
+      { googleSub },
+    );
+    return (result.affected ?? 0) > 0;
   }
 }

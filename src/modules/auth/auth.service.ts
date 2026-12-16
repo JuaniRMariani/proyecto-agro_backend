@@ -19,6 +19,7 @@ import {
   RefreshTokenService,
 } from './session/refresh-token.service';
 import type { SessionClient } from './auth.constants';
+import type { GoogleIdentity } from './google/google-id-token.verifier';
 import { assertBcryptPasswordLength } from '../../common/validation/password-byte-length.validator';
 
 /** bcrypt hash (cost 10) of a random throwaway value; matches no password. */
@@ -66,6 +67,40 @@ export class AuthService {
       (await this.userService.getUserTokenVersion(newUser.id)) ?? 0;
     const accessToken = this.getAccessToken(newUser, tokenVersion);
     return new AuthResponseDto({ accessToken, user: newUser });
+  }
+
+  /**
+   * Signs in with a verified Google identity: the account linked to that
+   * Google id, else the account with the same (Google-verified) email, which
+   * gets linked, else a new producer account without password.
+   */
+  async loginWithGoogle(identity: GoogleIdentity): Promise<AuthResponseDto> {
+    let user = await this.userService.getUserByGoogleSub(identity.sub);
+    if (!user) {
+      const existing = await this.userService.getUserByEmail(identity.email);
+      if (existing) {
+        const linked = await this.userService.linkGoogleAccount(
+          existing.id,
+          identity.sub,
+        );
+        if (!linked) {
+          throw new ConflictException(
+            'Esta cuenta ya está vinculada a otra cuenta de Google',
+          );
+        }
+        user = existing;
+      } else {
+        user = await this.userService.createGoogleUser({
+          email: identity.email,
+          fullName: identity.fullName,
+          googleSub: identity.sub,
+        });
+      }
+    }
+    const tokenVersion =
+      (await this.userService.getUserTokenVersion(user.id)) ?? 0;
+    const accessToken = this.getAccessToken(user, tokenVersion);
+    return new AuthResponseDto({ accessToken, user });
   }
 
   /** Starts the refresh-token family of a cookie (web) session. */

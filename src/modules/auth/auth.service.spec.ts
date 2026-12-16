@@ -1,4 +1,8 @@
-import { BadRequestException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import * as bcrypt from 'bcrypt';
@@ -21,6 +25,10 @@ type UserServiceMock = jest.Mocked<
     | 'getUserByEmailWithPassword'
     | 'getUserTokenVersion'
     | 'revokeSessions'
+    | 'getUserByEmail'
+    | 'getUserByGoogleSub'
+    | 'createGoogleUser'
+    | 'linkGoogleAccount'
   >
 >;
 type RefreshTokenServiceMock = jest.Mocked<
@@ -66,6 +74,10 @@ describe('AuthService', () => {
       getUserByEmailWithPassword: jest.fn(),
       getUserTokenVersion: jest.fn(),
       revokeSessions: jest.fn(),
+      getUserByEmail: jest.fn(),
+      getUserByGoogleSub: jest.fn(),
+      createGoogleUser: jest.fn(),
+      linkGoogleAccount: jest.fn(),
     };
     jwtService = { sign: jest.fn(), decode: jest.fn() };
     refreshTokens = {
@@ -285,5 +297,76 @@ describe('AuthService', () => {
     await expect(service.logoutWithRefreshToken(null)).rejects.toBeInstanceOf(
       UnauthorizedException,
     );
+  });
+
+  describe('loginWithGoogle', () => {
+    const identity = {
+      sub: 'google-sub',
+      email: 't@example.com',
+      fullName: 'Test Google',
+    };
+
+    beforeEach(() => {
+      userService.getUserTokenVersion.mockResolvedValue(3);
+      jwtService.sign.mockReturnValue('token');
+    });
+
+    it('signs in the account already linked to the Google id', async () => {
+      userService.getUserByGoogleSub.mockResolvedValue(makeUserResponse());
+
+      const result = await service.loginWithGoogle(identity);
+
+      expect(result.accessToken).toBe('token');
+      expect(result.user.id).toBe(makeUserResponse().id);
+      expect(userService.getUserByEmail.mock.calls).toHaveLength(0);
+      expect(userService.createGoogleUser.mock.calls).toHaveLength(0);
+      expect(jwtService.sign.mock.calls[0][0]).toEqual(
+        expect.objectContaining({ sub: makeUserResponse().id, version: 3 }),
+      );
+    });
+
+    it('links an existing account with the same email', async () => {
+      userService.getUserByGoogleSub.mockResolvedValue(null);
+      userService.getUserByEmail.mockResolvedValue(makeUserResponse());
+      userService.linkGoogleAccount.mockResolvedValue(true);
+
+      const result = await service.loginWithGoogle(identity);
+
+      expect(userService.linkGoogleAccount.mock.calls).toEqual([
+        [makeUserResponse().id, 'google-sub'],
+      ]);
+      expect(userService.createGoogleUser.mock.calls).toHaveLength(0);
+      expect(result.user.email).toBe('t@example.com');
+    });
+
+    it('refuses an account already linked to another Google id', async () => {
+      userService.getUserByGoogleSub.mockResolvedValue(null);
+      userService.getUserByEmail.mockResolvedValue(makeUserResponse());
+      userService.linkGoogleAccount.mockResolvedValue(false);
+
+      await expect(service.loginWithGoogle(identity)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(jwtService.sign.mock.calls).toHaveLength(0);
+    });
+
+    it('creates a producer account for a new Google user', async () => {
+      userService.getUserByGoogleSub.mockResolvedValue(null);
+      userService.getUserByEmail.mockResolvedValue(null);
+      userService.createGoogleUser.mockResolvedValue(makeUserResponse());
+
+      const result = await service.loginWithGoogle(identity);
+
+      expect(userService.createGoogleUser.mock.calls).toEqual([
+        [
+          {
+            email: 't@example.com',
+            fullName: 'Test Google',
+            googleSub: 'google-sub',
+          },
+        ],
+      ]);
+      expect(result.accessToken).toBe('token');
+    });
   });
 });
