@@ -31,7 +31,8 @@
     "migration:revert:prod": "typeorm migration:revert -d dist/database/data-source.js",
     "migration:revert": "typeorm-ts-node-commonjs -d typeorm-cli.config.ts migration:revert",
     "migration:create": "typeorm-ts-node-commonjs migration:create",
-    "professional:approve": "ts-node -r tsconfig-paths/register src/scripts/professional-approve.ts"
+    "professional:approve": "ts-node -r tsconfig-paths/register src/scripts/professional-approve.ts",
+    "admin:grant": "ts-node -r tsconfig-paths/register src/scripts/admin-grant.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.12",
