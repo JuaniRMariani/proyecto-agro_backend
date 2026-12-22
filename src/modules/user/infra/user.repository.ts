@@ -11,4 +11,12 @@ export interface IUserRepository {
   findByEmailWithPassword(email: string): Promise<User | null>;
   changePassword(id: string, newPassword: string): Promise<void>;
   incrementTokenVersion(id: string): Promise<void>;
+  findByGoogleSub(googleSub: string): Promise<User | null>;
+  createWithGoogle(user: {
+    email: string;
+    fullName: string;
+    googleSub: string;
+  }): Promise<User>;
+  /** Links only if the account has no Google id yet; false otherwise. */
+  linkGoogleSub(id: string, googleSub: string): Promise<boolean>;
 }

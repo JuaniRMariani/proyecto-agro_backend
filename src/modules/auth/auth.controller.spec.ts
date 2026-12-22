@@ -10,6 +10,7 @@ import { PasswordResetService } from './password-reset/password-reset.service';
 import { UnauthorizedException } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { SessionCookiesService } from './session/session-cookies.service';
+import { GoogleIdTokenVerifier } from './google/google-id-token.verifier';
 
 type AuthServiceMock = jest.Mocked<
   Pick<
@@ -20,6 +21,7 @@ type AuthServiceMock = jest.Mocked<
     | 'logoutWithRefreshToken'
     | 'startWebSession'
     | 'refreshWebSession'
+    | 'loginWithGoogle'
   >
 >;
 type PasswordResetServiceMock = jest.Mocked<
@@ -49,6 +51,7 @@ describe('AuthController', () => {
   let authService: AuthServiceMock;
   let passwordResetService: PasswordResetServiceMock;
   let sessionCookies: jest.Mocked<Pick<SessionCookiesService, 'set' | 'clear'>>;
+  let googleVerifier: jest.Mocked<Pick<GoogleIdTokenVerifier, 'verify'>>;
   const response = {} as Response;
 
   beforeEach(async () => {
@@ -59,7 +62,9 @@ describe('AuthController', () => {
       logoutWithRefreshToken: jest.fn(),
       startWebSession: jest.fn(),
       refreshWebSession: jest.fn(),
+      loginWithGoogle: jest.fn(),
     };
+    googleVerifier = { verify: jest.fn() };
     sessionCookies = { set: jest.fn(), clear: jest.fn() };
     passwordResetService = {
       requestReset: jest.fn(),
@@ -72,6 +77,7 @@ describe('AuthController', () => {
         { provide: AuthService, useValue: authService },
         { provide: PasswordResetService, useValue: passwordResetService },
         { provide: SessionCookiesService, useValue: sessionCookies },
+        { provide: GoogleIdTokenVerifier, useValue: googleVerifier },
       ],
     }).compile();
     controller = module.get(AuthController);
@@ -246,5 +252,30 @@ describe('AuthController', () => {
       passwordConfirmation: 'newpass',
     });
     expect(passwordResetService.confirmReset.mock.calls).toHaveLength(1);
+  });
+
+  it('verifies the Google token before signing in with it', async () => {
+    const identity = {
+      sub: 'google-sub',
+      email: 't@example.com',
+      fullName: 'Test',
+    };
+    googleVerifier.verify.mockResolvedValue(identity);
+    authService.loginWithGoogle.mockResolvedValue(authResponse);
+
+    await expect(
+      controller.google({ idToken: 'id-token' }, undefined, response),
+    ).resolves.toEqual(authResponse);
+    expect(googleVerifier.verify.mock.calls).toEqual([['id-token']]);
+    expect(authService.loginWithGoogle.mock.calls).toEqual([[identity]]);
+  });
+
+  it('does not sign in when the Google token is rejected', async () => {
+    googleVerifier.verify.mockRejectedValue(new UnauthorizedException());
+
+    await expect(
+      controller.google({ idToken: 'bad' }, undefined, response),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(authService.loginWithGoogle.mock.calls).toHaveLength(0);
   });
 });

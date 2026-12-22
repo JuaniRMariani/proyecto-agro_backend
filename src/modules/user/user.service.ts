@@ -129,6 +129,37 @@ export class UserService {
     return this.userRepository.findByEmailWithPassword(normalizeEmail(email));
   }
 
+  async getUserByGoogleSub(googleSub: string): Promise<UserResponseDto | null> {
+    const user = await this.userRepository.findByGoogleSub(googleSub);
+    if (!user) return null;
+    return userMapperToResponseDto(user);
+  }
+
+  /** Creates a producer account from a verified Google identity. */
+  async createGoogleUser(identity: {
+    email: string;
+    fullName: string;
+    googleSub: string;
+  }): Promise<UserResponseDto> {
+    try {
+      const newUser = await this.userRepository.createWithGoogle({
+        email: normalizeEmail(identity.email),
+        fullName: identity.fullName.trim(),
+        googleSub: identity.googleSub,
+      });
+      const mappedUser = userMapperToResponseDto(newUser);
+      if (!mappedUser) throw new Error('Error al mapear el usuario creado');
+      return mappedUser;
+    } catch (error) {
+      this.handleDbError(error);
+    }
+  }
+
+  /** Links a Google account; false if the user already has another one. */
+  async linkGoogleAccount(id: string, googleSub: string): Promise<boolean> {
+    return this.userRepository.linkGoogleSub(id, googleSub);
+  }
+
   async changePassword(id: string, newPassword: string): Promise<void> {
     assertBcryptPasswordLength(newPassword);
     const hashedPassword = await bcrypt.hash(newPassword, 10);

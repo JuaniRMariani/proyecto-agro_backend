@@ -31,8 +31,19 @@ export class User {
   @Column({ type: 'integer', default: 0 })
   tokenVersion: number;
 
-  @Column({ select: false })
-  password: string;
+  /** Null for accounts created with Google that never set a password. */
+  @Column({ type: 'varchar', select: false, nullable: true })
+  password: string | null;
+
+  /** Google account id (`sub`) once the account signed in with Google. */
+  @Column({
+    type: 'varchar',
+    length: 255,
+    unique: true,
+    nullable: true,
+    select: false,
+  })
+  googleSub: string | null;
 
   @OneToMany(() => Cow, (cow) => cow.user)
   cows: Cow[];
