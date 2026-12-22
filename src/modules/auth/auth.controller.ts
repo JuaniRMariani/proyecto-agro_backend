@@ -18,7 +18,9 @@ import { ResponseMessage } from '../../common/decorators/response-message.decora
 import { CreateUserDto } from '../user/dto/create-user.dto';
 import { AuthService } from './auth.service';
 import { AuthResponseDto } from './dto/auth-response.dto';
+import { GoogleLoginDto } from './dto/google-login.dto';
 import { LoginUserDto } from './dto/login-user.dto';
+import { GoogleIdTokenVerifier } from './google/google-id-token.verifier';
 import { ConfirmPasswordResetDto } from './password-reset/dto/confirm-password-reset.dto';
 import {
   PasswordResetRequestResponseDto,
@@ -51,6 +53,7 @@ export class AuthController {
     private readonly authService: AuthService,
     private readonly passwordResetService: PasswordResetService,
     private readonly sessionCookies: SessionCookiesService,
+    private readonly googleVerifier: GoogleIdTokenVerifier,
   ) {}
 
   @ResponseMessage('Usuario logueado exitosamente')
@@ -128,6 +131,26 @@ export class AuthController {
     @Res({ passthrough: true }) response: Response,
   ): Promise<AuthResponseDto> {
     const auth = await this.authService.register(userData);
+    return this.attachSession(auth, client, response);
+  }
+
+  @ResponseMessage('Usuario logueado exitosamente')
+  @Post('google')
+  @HttpCode(HttpStatus.OK)
+  @SkipCookieCsrf()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOkResponse({
+    type: AuthResponseDto,
+    description:
+      'Signs in (or signs up, as producer) with a Google ID token. Links an existing account with the same email. Same session handling as `login` (`X-Client: web` / `android`). 503 if `GOOGLE_CLIENT_ID` is not set.',
+  })
+  async google(
+    @Body() body: GoogleLoginDto,
+    @Headers(CLIENT_HEADER) client: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<AuthResponseDto> {
+    const identity = await this.googleVerifier.verify(body.idToken);
+    const auth = await this.authService.loginWithGoogle(identity);
     return this.attachSession(auth, client, response);
   }
 
