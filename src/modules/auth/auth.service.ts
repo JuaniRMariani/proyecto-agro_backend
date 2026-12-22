@@ -49,7 +49,7 @@ export class AuthService {
         'Error al mapear la respuesta de autenticación',
       );
     }
-    return mappedAuthResponse;
+    return this.withAdminFlag(mappedAuthResponse);
   }
 
   async register(userData: CreateUserDto): Promise<AuthResponseDto> {
@@ -100,7 +100,17 @@ export class AuthService {
     const tokenVersion =
       (await this.userService.getUserTokenVersion(user.id)) ?? 0;
     const accessToken = this.getAccessToken(user, tokenVersion);
-    return new AuthResponseDto({ accessToken, user });
+    return this.withAdminFlag(new AuthResponseDto({ accessToken, user }));
+  }
+
+  private async withAdminFlag(
+    response: AuthResponseDto,
+  ): Promise<AuthResponseDto> {
+    const flag = await this.userService.getAdminFlag(response.user.id);
+    return new AuthResponseDto({
+      ...response,
+      user: { ...response.user, ...flag },
+    });
   }
 
   /** Starts the refresh-token family of a cookie (web) session. */

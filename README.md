@@ -126,6 +126,8 @@ Con `NODE_ENV=test` el rate limiting se desactiva. `.github/workflows/ci.yml` co
 
 ## Deployment
 
+The Docker image runs the pending migrations and then starts the API. If they fail, the database is left as it was, the log says `MIGRATIONS FAILED` and the API starts anyway: check the log after every deploy, and do not publish code that cannot work without its migration until that migration has run. Today only the metrics panel needs a pending migration (`AddMetrics`); signing in works without it. This only works if the platform uses the image's own start command. If it overrides it, run `node node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js` before starting the API. Run a single instance while migrating.
+
 When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
 
 If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
@@ -224,6 +226,14 @@ scheduled retention job.
 - `GET /professional-reviews` - Producer lists own published reviews; professional lists own authored reviews
 - `PATCH /professional-reviews/:id` - Author edits or publishes a review
 - `POST /professional-reviews/:id/apply-score` - Producer applies a published suggested score
+
+### Metrics
+
+- `POST /metrics/events` - Public. The website reports anonymous events (page views, clicks, contact form). No IP, user agent or account is stored
+- `GET /metrics/summary?days=7|30|90` - Admins only. Website and account totals
+- `GET /metrics/accounts?page=1&search=` - Admins only. Accounts with name, email and usage, newest first
+
+Give access to the panel with `pnpm run admin:grant -- <email>`, or `node dist/scripts/admin-grant.js <email>` in production (`revoke` as second argument removes it).
 
 ### Current tenancy boundary
 

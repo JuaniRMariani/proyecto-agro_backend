@@ -133,7 +133,11 @@ export class UserController {
     }
     const professionalVerification =
       await this.professionalVerificationService.getStatus(user);
-    return new UserProfileResponseDto({ ...user, professionalVerification });
+    return new UserProfileResponseDto({
+      ...user,
+      ...(await this.userService.getAdminFlag(userId)),
+      professionalVerification,
+    });
   }
 
   private assertSelf(requestedUserId: string, actorUserId: string): void {

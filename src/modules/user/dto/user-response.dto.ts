@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { AccountRole } from '../account-role.enum';
 
 export class UserResponseDto {
@@ -13,6 +13,9 @@ export class UserResponseDto {
 
   @ApiProperty({ enum: AccountRole, example: AccountRole.PRODUCER })
   role: AccountRole;
+
+  @ApiPropertyOptional({ description: 'Solo presente en cuentas admin.' })
+  isAdmin?: boolean;
 
   constructor(partial: Partial<UserResponseDto>) {
     Object.assign(this, partial);

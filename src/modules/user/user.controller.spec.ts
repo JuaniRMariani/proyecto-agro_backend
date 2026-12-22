@@ -8,7 +8,10 @@ import { UserDataExportService } from './data-export/user-data-export.service';
 import { AccountDeletionService } from './account-deletion/account-deletion.service';
 import { ProfessionalVerificationService } from './professional-verification/professional-verification.service';
 
-type UserControllerService = Pick<UserService, 'getUserById' | 'updateUser'>;
+type UserControllerService = Pick<
+  UserService,
+  'getUserById' | 'getAdminFlag' | 'updateUser'
+>;
 
 describe('UserController', () => {
   let controller: UserController;
@@ -32,6 +35,7 @@ describe('UserController', () => {
   beforeEach(async () => {
     userService = {
       getUserById: jest.fn(),
+      getAdminFlag: jest.fn().mockResolvedValue({}),
       updateUser: jest.fn(),
     };
     accountDeletionService = { deleteAccount: jest.fn() };
