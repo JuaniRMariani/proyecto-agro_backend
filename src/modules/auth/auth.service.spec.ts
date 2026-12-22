@@ -29,6 +29,7 @@ type UserServiceMock = jest.Mocked<
     | 'getUserByGoogleSub'
     | 'createGoogleUser'
     | 'linkGoogleAccount'
+    | 'getAdminFlag'
   >
 >;
 type RefreshTokenServiceMock = jest.Mocked<
@@ -78,6 +79,7 @@ describe('AuthService', () => {
       getUserByGoogleSub: jest.fn(),
       createGoogleUser: jest.fn(),
       linkGoogleAccount: jest.fn(),
+      getAdminFlag: jest.fn().mockResolvedValue({}),
     };
     jwtService = { sign: jest.fn(), decode: jest.fn() };
     refreshTokens = {

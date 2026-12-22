@@ -4,11 +4,9 @@
  *   pnpm run admin:grant -- <email> [grant|revoke]
  *   node dist/scripts/admin-grant.js <email> [grant|revoke]
  */
-import { join } from 'path';
 import { config } from 'dotenv';
 import { DataSource } from 'typeorm';
 import { buildDatabaseSslOptions } from '../database/ssl.config';
-import { User } from '../modules/user/user.entity';
 
 async function main(): Promise<void> {
   config();
@@ -26,17 +24,15 @@ async function main(): Promise<void> {
   const dataSource = new DataSource({
     type: 'postgres',
     url,
-    entities: [join(__dirname, '..', '**', '*.entity.{ts,js}')],
     ssl: buildDatabaseSslOptions(process.env),
   });
   await dataSource.initialize();
   try {
-    const result = await dataSource.manager.update(
-      User,
-      { email },
-      { isAdmin: action === 'grant' },
+    const [, affected] = await dataSource.query<[unknown[], number]>(
+      `UPDATE "user" SET "isAdmin" = $2 WHERE email = $1`,
+      [email, action === 'grant'],
     );
-    if (!result.affected) {
+    if (!affected) {
       throw new Error(`User not found: ${email}`);
     }
     console.log(`${email}: admin ${action === 'grant' ? 'on' : 'off'}`);

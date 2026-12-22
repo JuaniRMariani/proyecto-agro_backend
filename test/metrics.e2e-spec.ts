@@ -1,7 +1,6 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
-import { User } from '../src/modules/user/user.entity';
 import type {
   AccountsPage,
   MetricsSummary,
@@ -52,7 +51,9 @@ describe('Metrics (e2e)', () => {
     app = await createTestApp();
     dataSource = app.get(DataSource);
     admin = await registerUser(app);
-    await dataSource.manager.update(User, { id: admin.id }, { isAdmin: true });
+    await dataSource.query(`UPDATE "user" SET "isAdmin" = true WHERE id = $1`, [
+      admin.id,
+    ]);
   });
   beforeEach(async () => {
     await dataSource.manager.clear(WebEvent);
@@ -77,6 +78,28 @@ describe('Metrics (e2e)', () => {
     expect((await me(user).expect(200)).body.data).not.toHaveProperty(
       'isAdmin',
     );
+  });
+
+  it('lets everyone in while AddMetrics has not run', async () => {
+    const user = await registerUser(app);
+    await dataSource.query(`ALTER TABLE "user" RENAME "isAdmin" TO "gone"`);
+    await dataSource.query(`ALTER TABLE "web_events" RENAME TO "gone_events"`);
+    try {
+      await openSession(user);
+      await openSession(await registerUser(app));
+      const me = await request(app.getHttpServer())
+        .get('/api/user/me')
+        .set(bearer(user))
+        .expect(200);
+      expect(me.body.data).not.toHaveProperty('isAdmin');
+      await summary(admin).expect(403);
+    } finally {
+      await dataSource.query(`ALTER TABLE "user" RENAME "gone" TO "isAdmin"`);
+      await dataSource.query(
+        `ALTER TABLE "gone_events" RENAME TO "web_events"`,
+      );
+    }
+    await summary(admin).expect(200);
   });
 
   it('counts people, views, clicks and the contact form', async () => {

@@ -40,6 +40,7 @@ describe('UserService', () => {
     userRepository = {
       findAll: jest.fn(),
       findById: jest.fn(),
+      isAdmin: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
       findByEmail: jest.fn(),

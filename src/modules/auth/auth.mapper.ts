@@ -14,7 +14,6 @@ export function authMapperToResponseDto(
       fullName: userData.fullName,
       email: userData.email,
       role: userData.role,
-      ...(userData.isAdmin ? { isAdmin: true } : {}),
     },
   });
 }
