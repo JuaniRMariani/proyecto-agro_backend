@@ -126,7 +126,7 @@ Con `NODE_ENV=test` el rate limiting se desactiva. `.github/workflows/ci.yml` co
 
 ## Deployment
 
-The Docker image runs the pending migrations and then starts the API. If a migration fails, the container exits and the new version does not start. This only works if the platform uses the image's own start command. If it overrides it, run `node node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js` before starting the API. Run a single instance while migrating.
+The Docker image runs the pending migrations and then starts the API. If they fail, the database is left as it was, the log says `MIGRATIONS FAILED` and the API starts anyway: check the log after every deploy, and do not publish code that cannot work without its migration until that migration has run. Today only the metrics panel needs a pending migration (`AddMetrics`); signing in works without it. This only works if the platform uses the image's own start command. If it overrides it, run `node node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js` before starting the API. Run a single instance while migrating.
 
 When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
 

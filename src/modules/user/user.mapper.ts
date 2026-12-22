@@ -9,6 +9,5 @@ export function userMapperToResponseDto(user: User): UserResponseDto | null {
     fullName: user.fullName,
     email: user.email,
     role: user.role,
-    ...(user.isAdmin ? { isAdmin: true } : {}),
   });
 }

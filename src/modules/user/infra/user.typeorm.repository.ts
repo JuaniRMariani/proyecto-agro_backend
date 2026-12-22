@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { IUserRepository } from './user.repository';
+import { readIsAdmin } from '../admin-flag';
 import { User } from '../user.entity';
 import { CreateUserDto } from '../dto/create-user.dto';
 import { UpdateUserDto } from '../dto/update-user.dto';
@@ -18,6 +19,10 @@ export class UserTypeOrmRepository implements IUserRepository {
 
   async findById(id: string): Promise<User | null> {
     return await this.typeOrmRepo.findOneBy({ id });
+  }
+
+  isAdmin(id: string): Promise<boolean> {
+    return readIsAdmin(this.typeOrmRepo.manager, id);
   }
 
   async create(user: Partial<CreateUserDto>): Promise<User> {

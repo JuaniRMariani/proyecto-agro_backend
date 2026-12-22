@@ -5,6 +5,7 @@ import { User } from '../user.entity';
 export interface IUserRepository {
   findAll(): Promise<User[]>;
   findById(id: string): Promise<User | null>;
+  isAdmin(id: string): Promise<boolean>;
   create(user: Partial<CreateUserDto>): Promise<User>;
   update(id: string, user: Partial<UpdateUserDto>): Promise<User>;
   findByEmail(email: string): Promise<User | null>;

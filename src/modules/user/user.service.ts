@@ -38,6 +38,11 @@ export class UserService {
       .filter((user): user is UserResponseDto => user !== null);
   }
 
+  /** `{ isAdmin: true }` for admins, nothing for the rest. */
+  async getAdminFlag(id: string): Promise<Pick<UserResponseDto, 'isAdmin'>> {
+    return (await this.userRepository.isAdmin(id)) ? { isAdmin: true } : {};
+  }
+
   async getUserById(id: string): Promise<UserResponseDto | null> {
     const user = await this.userRepository.findById(id);
     if (!user) return null;
