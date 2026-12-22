@@ -45,6 +45,10 @@ export class User {
   })
   googleSub: string | null;
 
+  /** Opens the metrics panel. Only set by hand (scripts/admin-grant.ts). */
+  @Column({ type: 'boolean', default: false })
+  isAdmin: boolean;
+
   @OneToMany(() => Cow, (cow) => cow.user)
   cows: Cow[];
 
