@@ -34,6 +34,10 @@ export class UserTypeOrmRepository implements IUserRepository {
       if (!existingUser) {
         throw new NotFoundException('Usuario no encontrado');
       }
+      if (user.email !== undefined && user.email !== existingUser.email) {
+        // Google vouched for the previous email only: the new one is unverified.
+        existingUser.googleSub = null;
+      }
       manager.merge(User, existingUser, user);
       if (user.password !== undefined) {
         existingUser.tokenVersion += 1;
@@ -85,11 +89,29 @@ export class UserTypeOrmRepository implements IUserRepository {
     return await this.typeOrmRepo.save(newUser);
   }
 
+  /**
+   * Password sign-up never verifies the email, so whoever created the account
+   * may not own it. Google does prove ownership: linking drops the previous
+   * password and ends every open session.
+   */
   async linkGoogleSub(id: string, googleSub: string): Promise<boolean> {
-    const result = await this.typeOrmRepo.update(
-      { id, googleSub: IsNull() },
-      { googleSub },
-    );
-    return (result.affected ?? 0) > 0;
+    return this.typeOrmRepo.manager.transaction(async (manager) => {
+      const result = await manager.update(
+        User,
+        { id, googleSub: IsNull() },
+        {
+          googleSub,
+          password: null,
+          tokenVersion: () => '"tokenVersion" + 1',
+        },
+      );
+      if (!result.affected) return false;
+      await manager.update(
+        RefreshToken,
+        { userId: id, revokedAt: IsNull() },
+        { revokedAt: new Date() },
+      );
+      return true;
+    });
   }
 }

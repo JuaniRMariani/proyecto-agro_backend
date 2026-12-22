@@ -84,6 +84,27 @@ describe('Cows (e2e)', () => {
     });
   });
 
+  it('clears the weight with null and keeps it when omitted', async () => {
+    const created = await http()
+      .post('/api/cows')
+      .set(bearer(alice))
+      .send({ tagNumber: 'WEIGHT-1', weight: 400 })
+      .expect(201);
+    const { id } = created.body.data as CowBody;
+    const update = async (body: object): Promise<number> =>
+      (
+        (
+          await http()
+            .put(`/api/cows/${id}`)
+            .set(bearer(alice))
+            .send(body)
+            .expect(200)
+        ).body.data as CowBody
+      ).weight;
+    expect(await update({ breed: 'Angus' })).toBe(400);
+    expect(await update({ weight: null })).toBe(0);
+  });
+
   describe('synchronize', () => {
     it('accepts cows without weight and persists locations', async () => {
       const result = await sync(alice, {

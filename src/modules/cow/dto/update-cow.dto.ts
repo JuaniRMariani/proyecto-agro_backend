@@ -20,11 +20,16 @@ export class UpdateCowDto {
   @MaxLength(100, { message: 'Breed cannot exceed 100 characters' })
   breed?: string;
 
-  @ApiPropertyOptional({ example: 900 })
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    example: 900,
+    description: 'null clears the recorded weight; omitted keeps it',
+  })
   @IsOptional()
   @IsNumber({}, { message: 'Weight must be a number' })
   @IsPositive({ message: 'Weight must be a positive number' })
-  weight?: number;
+  weight?: number | null;
 
   @ApiPropertyOptional({ example: 'Buenos Aires, Argentina' })
   @IsOptional()
