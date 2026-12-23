@@ -41,6 +41,9 @@ export function buildThrottlerOptions(
   configService: ConfigService,
 ): ThrottlerModuleOptions {
   return {
+    // Shown to people as is by the website and the app.
+    errorMessage:
+      'Hiciste demasiados intentos. Esperá unos minutos y probá de nuevo.',
     // e2e suites hit the strict auth limits dozens of times per minute.
     skipIf: () => configService.get<string>('NODE_ENV') === 'test',
     throttlers: [
