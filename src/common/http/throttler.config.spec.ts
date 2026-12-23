@@ -19,6 +19,12 @@ describe('throttler config', () => {
     );
   });
 
+  it('answers in Spanish: people see this message', () => {
+    expect(buildThrottlerOptions(config({}))).toMatchObject({
+      errorMessage: expect.stringContaining('demasiados intentos') as string,
+    });
+  });
+
   it('reads limits from env', () => {
     expect(
       buildThrottlerOptions(
