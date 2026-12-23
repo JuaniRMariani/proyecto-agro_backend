@@ -235,6 +235,12 @@ scheduled retention job.
 
 Give access to the panel with `pnpm run admin:grant -- <email>`, or `node dist/scripts/admin-grant.js <email>` in production (`revoke` as second argument removes it).
 
+### Early access
+
+- `POST /early-access` - Public. The website form to try the app before its launch: `{ email, wantsToTest }`. Always answers 204
+- `GET /early-access` - Admins only. Everyone who signed up, newest first
+- `DELETE /early-access/:id` - Admins only. Removes a request (for example, when the person asks for it)
+
 ### Current tenancy boundary
 
 Until farms are introduced as first-class tenants, each `producer` account represents one field/tenant. Cows and BCS results remain owned by that producer's `userId`. A veterinarian or professional can only read another producer's data through an `active` professional-access relationship. Access never transfers ownership and never enables edits to client cattle or results. All cross-account lookups return a not-found response when the relationship or ownership check fails.

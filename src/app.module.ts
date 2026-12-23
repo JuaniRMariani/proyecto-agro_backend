@@ -10,6 +10,7 @@ import { CowModule } from './modules/cow/cow.module';
 import { ImageModule } from './modules/image/image.module';
 import { ProfessionalAccessModule } from './modules/professional-access/professional-access.module';
 import { ProfessionalReviewModule } from './modules/professional-reviews/professional-review.module';
+import { EarlyAccessModule } from './modules/early-access/early-access.module';
 import { MetricsModule } from './modules/metrics/metrics.module';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
@@ -58,6 +59,7 @@ import { buildThrottlerOptions } from './common/http/throttler.config';
     ProfessionalAccessModule,
     ProfessionalReviewModule,
     MetricsModule,
+    EarlyAccessModule,
   ],
   controllers: [AppController],
   providers: [
